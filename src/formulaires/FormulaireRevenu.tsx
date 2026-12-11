@@ -22,7 +22,7 @@ import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { ajouteRevenu, majRevenu, supprimeRevenu } from '../db/repositories';
-import { restaureRevenu } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
 import type { NouveauRevenu } from '../db/repositories';
 import type { DateISO, Id, Revenu, StatutMouvement } from '../types';
@@ -123,11 +123,10 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
 
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
-    // Capture avant suppression pour l'annulation (§6.3 : échéances payées
-    // conservées, futures non payées effacées — l'annuler restaure tout).
-    const echeances = donnees.echeances_revenus.filter((e) => e.revenu_id === edition.id);
     try {
-      await supprimeRevenu(edition.id);
+      // Le repository dépose l'instantané (corbeille du Journal, §3.2) ; le
+      // « Annuler » suit exactement le chemin de « Restaurer » (§3.8).
+      const snapshot = await supprimeRevenu(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -138,7 +137,7 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
           onClick: () => {
             void (async () => {
               try {
-                await restaureRevenu(edition, echeances);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Revenu « ${edition.libelle} » restauré.` });
               } catch (err) {

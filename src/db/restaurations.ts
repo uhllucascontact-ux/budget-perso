@@ -14,9 +14,11 @@ import type {
   EcheanceCharge,
   EcheanceCredit,
   EcheanceRevenu,
+  Id,
   MouvementEpargne,
   ObjectifEpargne,
   Revenu,
+  Suppression,
 } from '../types';
 import { ouvreBase } from './db';
 
@@ -80,4 +82,68 @@ export async function restaureObjectif(
 export async function restaureMouvementEpargne(mouvement: MouvementEpargne): Promise<void> {
   const db = await ouvreBase();
   await db.put('mouvements_epargne', mouvement);
+}
+
+// ---------------------------------------------------------------------------
+// Corbeille du Journal (design/SPEC-JOURNAL §3) — snapshots de suppression
+// ---------------------------------------------------------------------------
+
+/** Dépose l'instantané d'une opération supprimée (conservation illimitée). */
+export async function enregistreSuppression(snapshot: Suppression): Promise<void> {
+  const db = await ouvreBase();
+  await db.put('suppressions', snapshot);
+}
+
+/** Toutes les suppressions (la corbeille), ordre non garanti. */
+export async function listeSuppressions(): Promise<Suppression[]> {
+  const db = await ouvreBase();
+  return db.getAll('suppressions');
+}
+
+/** « Supprimer définitivement » : purge de l'instantané (irréversible). */
+export async function supprimeDefinitivement(id: Id): Promise<void> {
+  const db = await ouvreBase();
+  await db.delete('suppressions', id);
+}
+
+/** Remplace intégralement la corbeille (import JSON §6.4). */
+export async function remplaceSuppressions(liste: Suppression[]): Promise<void> {
+  const db = await ouvreBase();
+  const tx = db.transaction('suppressions', 'readwrite');
+  await tx.store.clear();
+  for (const s of liste) {
+    await tx.store.put(s);
+  }
+  await tx.done;
+}
+
+/**
+ * Chemin unique de récupération (SPEC-JOURNAL §3.8) : restaure l'opération et
+ * toutes ses échéances/paiements (inverse exact de §6.3) puis retire l'entrée
+ * de la corbeille — le « Annuler » du toast et « Restaurer » suivent ce même
+ * chemin, sans jamais laisser de doublon (§6.1).
+ */
+export async function annuleSuppression(snapshot: Suppression): Promise<void> {
+  const p = snapshot.payload;
+  switch (p.nature) {
+    case 'revenu':
+      await restaureRevenu(p.objet, p.enfants);
+      break;
+    case 'depense':
+      await restaureDepense(p.objet);
+      break;
+    case 'charge':
+      await restaureCharge(p.objet, p.enfants);
+      break;
+    case 'credit':
+      await restaureCredit(p.objet, p.enfants);
+      break;
+    case 'objectif':
+      await restaureObjectif(p.objet, p.enfants);
+      break;
+    case 'mouvement_epargne':
+      await restaureMouvementEpargne(p.objet);
+      break;
+  }
+  await supprimeDefinitivement(snapshot.id);
 }

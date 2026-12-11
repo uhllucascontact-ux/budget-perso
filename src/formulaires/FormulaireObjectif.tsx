@@ -17,7 +17,7 @@ import {
   majObjectif,
   supprimeObjectif,
 } from '../db/repositories';
-import { restaureObjectif } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
 import type { DateISO, ObjectifEpargne } from '../types';
 import { aDesErreurs, estDateValide, type ErreursSaisie } from './validation';
@@ -29,7 +29,7 @@ export interface FormulaireObjectifProps {
 }
 
 export function FormulaireObjectif({ ouvert, edition, onFermer }: FormulaireObjectifProps) {
-  const { donnees, rafraichit } = useDonnees();
+  const { rafraichit } = useDonnees();
   const { afficheToast } = useToast();
 
   const [libelle, setLibelle] = useState('');
@@ -112,11 +112,10 @@ export function FormulaireObjectif({ ouvert, edition, onFermer }: FormulaireObje
 
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
-    // Les mouvements sont conservés mais détachés (§6.3) ; l'annulation
-    // restaure l'objectif et rétablit leurs liens.
-    const mouvements = donnees.mouvements_epargne.filter((m) => m.objectif_id === edition.id);
     try {
-      await supprimeObjectif(edition.id);
+      // Le snapshot porte l'objectif et ses mouvements liés (§6.3 détache ces
+      // derniers ; « Annuler » restaure tout et retire l'entrée de Supprimé).
+      const snapshot = await supprimeObjectif(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -127,7 +126,7 @@ export function FormulaireObjectif({ ouvert, edition, onFermer }: FormulaireObje
           onClick: () => {
             void (async () => {
               try {
-                await restaureObjectif(edition, mouvements);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Objectif « ${edition.libelle} » restauré.` });
               } catch (err) {

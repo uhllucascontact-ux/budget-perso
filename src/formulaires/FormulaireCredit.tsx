@@ -14,7 +14,7 @@ import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { ajouteCredit, majCredit, supprimeCredit } from '../db/repositories';
-import { restaureCredit } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { calculeCRD, calculeMensualite, dureeRestante } from '../engine/credits';
 import { aujourdhui } from '../engine/dates';
 import { formatMontant } from '../format';
@@ -124,9 +124,8 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
 
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
-    const echeances = donnees.echeances_credits.filter((e) => e.credit_id === edition.id);
     try {
-      await supprimeCredit(edition.id);
+      const snapshot = await supprimeCredit(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -137,7 +136,7 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
           onClick: () => {
             void (async () => {
               try {
-                await restaureCredit(edition, echeances);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Crédit « ${edition.libelle} » restauré.` });
               } catch (err) {

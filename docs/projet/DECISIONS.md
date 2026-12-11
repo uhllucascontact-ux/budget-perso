@@ -1,5 +1,16 @@
 # Décisions — BudgetPerso
 
+## 2026-12-11 — évolution « Journal » (post-lancement)
+
+- **Journal des opérations + corbeille** : écran `/journal` listant toutes les opérations
+  (annulation de paiement, marquage à payer, suppression) avec section « Supprimé » restaurable
+  (conservation illimitée). Conception : `design/SPEC-JOURNAL.md`.
+- **Corbeille = table `suppressions`** (instantanés), incluse dans l'export JSON §6.4
+  (rétrocompatible) ; restauration = inverse exact de §6.3 (échéances et paiements compris).
+- **Arbitrages** : action « Ignorer » abandonnée (pas de demi-fonctionnalité) ; aucun
+  « Supprimer » sur échéance payée (§6.3 : l'historique payé est conservé) ; correctif du
+  badge de statut (`ignore`/`realise`) inclus ; prop `libelleAnnuler` sur ConfirmDialog validée.
+
 ## 2026-12-11 — corrections de spec et choix techniques
 
 - **Solde réel §3.1 : règle `date_paiement >= date_reference`** (et non `>`). Un mouvement payé le

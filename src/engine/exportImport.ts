@@ -20,7 +20,9 @@ import type {
   Id,
   ObjectifEpargne,
   MouvementEpargne,
+  PayloadSuppression,
   Revenu,
+  Suppression,
 } from '../types';
 import { donneesVides } from '../types';
 import { genererId as genererIdentifiant } from '../id';
@@ -49,17 +51,23 @@ export interface SauvegardeJSON {
   echeances_credits: EcheanceCreditExport[];
   objectifs_epargne: ObjectifEpargne[];
   mouvements_epargne: MouvementEpargne[];
+  /** Corbeille du Journal (SPEC-JOURNAL §3) — absente des anciens exports. */
+  suppressions: Suppression[];
 }
 
 export type ResultatImport =
-  | { ok: true; donnees: DonneesComplete }
+  | { ok: true; donnees: DonneesComplete; suppressions: Suppression[] }
   | { ok: false; erreurs: string[] };
 
 // ---------------------------------------------------------------------------
 // Export
 // ---------------------------------------------------------------------------
 
-export function exporteJSON(donnees: DonneesComplete, dateExport: DateISO = aujourdhui()): SauvegardeJSON {
+export function exporteJSON(
+  donnees: DonneesComplete,
+  dateExport: DateISO = aujourdhui(),
+  suppressions: Suppression[] = [],
+): SauvegardeJSON {
   const libelleRevenu = indexLibelles(donnees.revenus);
   const libelleCharge = indexLibelles(donnees.charges);
   const libelleCredit = indexLibelles(donnees.credits);
@@ -87,11 +95,15 @@ export function exporteJSON(donnees: DonneesComplete, dateExport: DateISO = aujo
     })),
     objectifs_epargne: structuredCloneSimple(donnees.objectifs_epargne),
     mouvements_epargne: structuredCloneSimple(donnees.mouvements_epargne),
+    suppressions: structuredCloneSimple(suppressions),
   };
 }
 
-export function exporteJSONTexte(donnees: DonneesComplete): string {
-  return JSON.stringify(exporteJSON(donnees), null, 2);
+export function exporteJSONTexte(
+  donnees: DonneesComplete,
+  suppressions: Suppression[] = [],
+): string {
+  return JSON.stringify(exporteJSON(donnees, aujourdhui(), suppressions), null, 2);
 }
 
 function indexLibelles<T extends { id: Id; libelle: string }>(lignes: T[]): Map<Id, string> {
@@ -742,6 +754,51 @@ export function importeJSON(texteJSON: string): ResultatImport {
     });
   }
 
+  // --- suppressions (corbeille du Journal, SPEC-JOURNAL §3) ---------------
+  // Rétrocompatible : un ancien export sans ce champ = corbeille vide.
+  const suppressions: Suppression[] = [];
+  if (obj['suppressions'] !== undefined && obj['suppressions'] !== null) {
+    for (const [i, row] of table(obj, 'suppressions', erreurs).entries()) {
+      const r = row as Record<string, unknown>;
+      const nature = enumere(
+        r['nature'],
+        ['revenu', 'depense', 'charge', 'credit', 'objectif', 'mouvement_epargne'] as const,
+        `suppressions[${i}].nature`,
+        erreurs,
+      );
+      const dateSuppr = date(r['date_suppression'], `suppressions[${i}].date_suppression`, erreurs);
+      const libelle = texte(r['libelle'], `suppressions[${i}].libelle`, erreurs, { nonVide: true });
+      const montant = nombre(r['montant'], `suppressions[${i}].montant`, erreurs);
+      const sens = enumere(r['sens'], ['entree', 'sortie', 'epargne'] as const, `suppressions[${i}].sens`, erreurs);
+      const payload = r['payload'];
+      if (typeof payload !== 'object' || payload === null) {
+        erreurs.push(`Champ « suppressions[${i}].payload » : objet attendu.`);
+        continue;
+      }
+      const p = payload as Record<string, unknown>;
+      if (typeof p['objet'] !== 'object' || p['objet'] === null) {
+        erreurs.push(`Champ « suppressions[${i}].payload.objet » : objet attendu.`);
+        continue;
+      }
+      if (!Array.isArray(p['enfants'])) {
+        erreurs.push(`Champ « suppressions[${i}].payload.enfants » : tableau attendu.`);
+        continue;
+      }
+      if (nature === null || dateSuppr === null || libelle === null || montant === null || sens === null) {
+        continue;
+      }
+      suppressions.push({
+        id: identifiant(r['id'], `suppressions[${i}].id`, ctx),
+        nature,
+        date_suppression: dateSuppr,
+        libelle,
+        montant,
+        sens,
+        payload: payload as PayloadSuppression,
+      });
+    }
+  }
+
   if (erreurs.length > 0) {
     return { ok: false, erreurs };
   }
@@ -760,5 +817,5 @@ export function importeJSON(texteJSON: string): ResultatImport {
     objectifs_epargne: objectifs,
     mouvements_epargne: mouvements,
   };
-  return { ok: true, donnees };
+  return { ok: true, donnees, suppressions };
 }

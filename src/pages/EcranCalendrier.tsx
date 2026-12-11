@@ -9,18 +9,12 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  CreditCard,
-  PiggyBank,
-  Receipt,
   TriangleAlert,
-  TrendingDown,
-  TrendingUp,
   X,
-  type LucideIcon,
 } from 'lucide-react';
 import { IconButton } from '../components/Button';
 import { Card } from '../components/Card';
-import { Badge, type Ton } from '../components/Badge';
+import { Badge } from '../components/Badge';
 import { EmptyState } from '../components/EmptyState';
 import { ListRow } from '../components/ListRow';
 import { PageHeader } from '../components/PageHeader';
@@ -41,33 +35,9 @@ import {
   mouvementsDuJour,
   mouvementsParJour,
   prochainesMouvements,
-  type MouvementJour,
   type TypeMouvementJour,
 } from './logiqueCalendrier';
-
-const ICONE_TYPE: Record<TypeMouvementJour, LucideIcon> = {
-  revenu: TrendingUp,
-  depense: TrendingDown,
-  charge: Receipt,
-  credit: CreditCard,
-  epargne: PiggyBank,
-};
-
-const LIBELLE_TYPE_COURT: Record<TypeMouvementJour, string> = {
-  revenu: 'Revenu',
-  depense: 'Dépense',
-  charge: 'Charge',
-  credit: 'Crédit',
-  epargne: 'Épargne',
-};
-
-const TON_TYPE: Record<TypeMouvementJour, Ton> = {
-  revenu: 'positif',
-  depense: 'negatif',
-  charge: 'warning',
-  credit: 'prevu',
-  epargne: 'info',
-};
+import { ICONE_TYPE, LIBELLE_TYPE_COURT, TON_TYPE, badgeStatut } from './typesMouvement';
 
 const JOURS_SEMAINE = ['Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa', 'Di'];
 
@@ -290,11 +260,4 @@ export function EcranCalendrier() {
       </main>
     </div>
   );
-}
-
-function badgeStatut(m: MouvementJour): { texte: string; ton: Ton } {
-  if (m.statut === 'paye') return { texte: 'Payé', ton: 'positif' };
-  if (m.type === 'revenu') return { texte: 'À recevoir', ton: 'prevu' };
-  if (m.type === 'epargne') return { texte: 'Prévu', ton: 'info' };
-  return { texte: 'À payer', ton: 'warning' };
 }

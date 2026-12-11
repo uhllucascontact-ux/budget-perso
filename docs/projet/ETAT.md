@@ -1,60 +1,60 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-11
+Mis à jour : 2026-12-11 (fin de projet)
 
 ## Objectif
 
-WebApp de gestion de budget personnel (React/TS + Supabase + GitHub Pages), voir
-`CAHIER-DES-CHARGES.md`.
+WebApp de gestion de budget personnel (React/TS + données locales + GitHub Pages), voir
+`CAHIER-DES-CHARGES.md`. **LIVRÉE ET PUBLIÉE** : https://uhllucascontact-ux.github.io/budget-perso/
+— dépôt : https://github.com/uhllucascontact-ux/budget-perso
 
 ## Tâches terminées
 
-- Exploration de l'environnement (Node 26, npm 11, git 2.56 ; `gh` CLI absent ; aucune session
-  GitHub active).
-- Cahier des charges rédigé et validé par l'utilisateur (2026-12-11, choix Supabase).
-- Révision architecture : données locales uniquement (IndexedDB + export/import), Supabase retiré
-  (décision utilisateur après discussion confidentialité).
-- Modèle financier : `specs/MODELE-FINANCIER.md` — validé, corrections §3.1 (>=) et §5.3/§8.7
-  (M = 215,62 €, CRD₁ = 11 814,38 €).
-- Charte UI/UX : `design/SPEC-UI.md` — validée. Adaptation : pas d'écrans connexion/inscription
-  → premier lancement avec saisie du solde initial.
-- Socle technique TERMINÉ : moteur de calcul complet, base IndexedDB + repositories, 88 tests
-  Vitest 88/88 verts, `tsc --noEmit` 0 erreur.
-- UI A TERMINÉE : design system (19 composants), layout Sidebar/BottomNav, thème clair/sombre,
-  premier lancement, tableau de bord réel (KPI §3, échéances, courbe prévisions, donut),
-  paramètres (export JSON/CSV, import avec confirmation), 7 routes placeholder. Build vert ;
-  rendus 360/1280px vérifiés par captures dans les deux thèmes. Bug bascule de thème corrigé et
-  vérifié par l'Orchestrator.
+- Exploration environnement, cahier des charges validé, révision « données locales uniquement ».
+- Modèle financier (`specs/MODELE-FINANCIER.md`) et charte UI (`design/SPEC-UI.md`) validés.
+- Socle : moteur de calcul complet, base IndexedDB (11 stores), repositories, export/import
+  symétrique (11 tables, rétrocompatible).
+- UI A : design system, layout, thèmes, premier lancement, tableau de bord, paramètres.
+- UI B : revenus et dépenses (CRUD, filtres, recherche, annulation de suppression).
+- UI C1 : charges fixes/abonnements et crédits (règles §7.8/§6.3/§7.3, sans double comptage).
+- UI C2 : épargne/objectifs (invariant D2), fix import `moyen_paiement`/`note`.
+- UI C3 : calendrier financier (jours à forte charge §4.3) et statistiques.
+- Mission finale : PWA (manifest + service worker + icônes `tools/gen-icons.ps1`), README,
+  polissage responsive (8/8 titres non tronqués à 360 px).
+- Publication : GitHub CLI installé, authentification utilisateur (compte `uhllucascontact-ux`),
+  dépôt `budget-perso` public, workflow GitHub Actions (build + tests + déploiement Pages),
+  Pages activé (`build_type: workflow`), **premier déploiement réussi et vérifié en HTTP réel**.
 
 ## Tâches en cours
 
-- UI C3 (senior-developer) : écran **Calendrier financier** (/calendrier §4.7) — vue mensuelle
-  des échéances (salaires, prélèvements, crédits, dépenses prévues), jours à fortes charges
-  (§4.3), liste des prochaines échéances — et écran **Statistiques** (/stats §4.8) — comparaison
-  revenus/dépenses prévu/payé, répartition par catégorie, évolution solde et épargne, comparaison
-  inter-mensuelle, totaux annuels, prévisions.
+- Aucune.
 
-## Tâches en attente
+## Tâches en cours
 
-- Mission finale : PWA (manifest + service worker + icônes), README, polissage, rapport de tests.
-- Publication GitHub Pages (intervention utilisateur requise pour l'authentification GitHub).
-- Limitations connues : « dupliquer une charge » non implémentée (hors périmètre) ;
-  `npm audit` dev-only (vitest 3 → 5 en montée dédiée) ; chunk Recharts > 500 kB (à optimiser).
+- Publication de l'évolution « Journal + corbeille » (push `main` → déploiement auto).
+
+## Tâches en attente (améliorations optionnelles)
+
+- Recette sur appareil réel par l'utilisateur (installation PWA, usage quotidien).
+- « Dupliquer une charge » (hors périmètre initial).
+- Action « Ignorer » du Journal (abandonnée par arbitrage, pourrait revenir).
+- Code-splitting Recharts (chunk > 500 kB, avertissement uniquement).
+- Montée de version vitest 5 (vulnérabilités dev-only actuelles).
+- Remplacer les icônes par une identité de marque si souhaité (régénérable via
+  `tools/gen-icons.ps1`).
 
 ## Prochaines étapes
 
-1. Vérifier la mission A (build + tests + rendu), puis enchaîner missions B et C.
-2. Tests de résponsive et parcours complets sur les deux tailles d'écran.
-3. Publication GitHub Pages + recette finale sur PC et téléphone.
+1. Recette utilisateur sur PC + téléphone, corrections si besoin.
+2. Toute évolution : modifier, tester (`npm test`), pousser sur `main` — la publication est
+   automatique (si les tests échouent, rien n'est publié).
 
 ## Problèmes connus
 
-- `gh` CLI non installé et aucune connexion GitHub enregistrée : la publication nécessitera une
-  authentification utilisateur.
-- Le précédent projet WebApp GitHub de l'utilisateur n'a pas été retrouvé localement : le processus
-  de publication reproduit est le principe standard (GitHub Actions → GitHub Pages).
-- npm audit : 5 vulnérabilités dev-only (tinypool/@vitest/mocker via vitest 3, react-router 6).
-  react-router-dom passe en v7 lors de la mission UI ; vitest 5 dans une montée dédiée ultérieure.
-- Si `node_modules` est réinstallé à zéro : rejouer `node node_modules\esbuild\install.js`
-  (postinstall npm bloqué par la politique de scripts), sinon vite/vitest ne démarrent pas.
-- Le build `npm run build` ne passe pas avant la création de `src/main.tsx` (mission UI A).
+- Pas de synchronisation automatique entre appareils (choix assumé : données locales) —
+  synchronisation manuelle par export/import depuis Paramètres.
+- Vulnérabilités npm dev-only (vitest 3 / tinypool) : sans impact sur l'application livrée.
+- Service worker : app shell pré-caché, assets hashés mis en cache à la volée après première
+  visite en ligne (documenté dans le README).
+- Avertissement GitHub Actions « Node.js 20 deprecated » sur les actions v4 : sans impact,
+  migration possible vers les actions v5.

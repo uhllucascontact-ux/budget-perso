@@ -740,6 +740,11 @@ part_intérêt_1 = 12000 * 0.0025 = 30.00 € ; part_capital_1 = 185.62 €
   de consultation, non ré-importé).
 - Ré-import JSON : remplacement intégral des données de l'utilisateur (après confirmation),
   `version_schema` contrôlé (refus si version non supportée).
+- **Ajout post-lancement (2026-12-11, évolution « Journal »)** : une table supplémentaire
+  `suppressions` (corbeille du Journal — instantanés des opérations supprimées, décrite dans
+  `design/SPEC-JOURNAL.md`) est incluse dans l'export JSON et ré-importée à l'identique. Les
+  anciens exports sans `suppressions` restent importables (champ absent = corbeille vide).
+  La restauration est l'inverse exact des règles §6.3.
 
 ---
 

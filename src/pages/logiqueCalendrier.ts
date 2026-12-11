@@ -6,7 +6,7 @@
  * - les dépenses ponctuelles et revenus ponctuels sont des mouvements directs ;
  * - l'épargne n'affiche que les mouvements prévus (D2 : sans effet sur S).
  */
-import type { DateISO, DonneesComplete, MoisISO, StatutEcheance } from '../types';
+import type { DateISO, DonneesComplete, Id, MoisISO } from '../types';
 import { compareDates } from '../engine/dates';
 import { calculeJourneesFortes } from '../engine/previsions';
 
@@ -23,6 +23,15 @@ export interface MouvementJour {
   sens: SensMouvement;
   statut: StatutMouvementJour;
   date: DateISO;
+  /** Identifiant de l'objet source (template, échéance, dépense, mouvement). */
+  idSource: Id;
+  /** Vrai pour une échéance matérialisée (revenu récurrent, charge, crédit). */
+  estEcheance: boolean;
+  categorie_id?: Id;
+  note?: string | null;
+  /** Sous-type d'épargne (§2.5 SPEC-JOURNAL). */
+  sousType?: 'versement' | 'retrait';
+  date_paiement?: DateISO | null;
 }
 
 export const LIBELLE_TYPE: Record<TypeMouvementJour, string> = {
@@ -33,13 +42,21 @@ export const LIBELLE_TYPE: Record<TypeMouvementJour, string> = {
   epargne: 'Épargne',
 };
 
-function statutNormalise(statut: StatutEcheance | 'prevu' | 'paye'): StatutMouvementJour {
-  if (statut === 'en_attente') return 'prevu';
-  return statut === 'paye' ? 'paye' : 'ignore';
+function statutNormalise(statut: string): StatutMouvementJour {
+  // `realise` = épargne effectuée : présentée « Réalisé », jamais « Ignoré ».
+  if (statut === 'paye' || statut === 'realise') return 'paye';
+  if (statut === 'ignore') return 'ignore';
+  return 'prevu';
 }
 
-/** Tous les mouvements d'une journée (ordre : entrées, sorties, épargne). */
-export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): MouvementJour[] {
+/** Tous les mouvements d'une journée (ordre : entrées, sorties, épargne).
+ * Par défaut l'épargne n'affiche que les mouvements prévus (Calendrier, UI C3) ;
+ * le Journal passe `inclureEpargneRealisee` pour voir toutes les opérations. */
+export function mouvementsDuJour(
+  donnees: DonneesComplete,
+  date: DateISO,
+  inclureEpargneRealisee = false,
+): MouvementJour[] {
   const mouvements: MouvementJour[] = [];
 
   // Revenus ponctuels uniquement : les récurrents passent par leurs échéances.
@@ -53,6 +70,11 @@ export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): Mouve
       sens: 'entree',
       statut: statutNormalise(r.statut),
       date: r.date_debut,
+      idSource: r.id,
+      estEcheance: false,
+      categorie_id: r.categorie_id,
+      note: r.note,
+      date_paiement: r.date_paiement,
     });
   }
   for (const e of donnees.echeances_revenus) {
@@ -66,6 +88,11 @@ export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): Mouve
       sens: 'entree',
       statut: statutNormalise(e.statut),
       date: e.date_echeance,
+      idSource: e.id,
+      estEcheance: true,
+      categorie_id: parent?.categorie_id,
+      note: parent?.note,
+      date_paiement: e.date_paiement,
     });
   }
   for (const d of donnees.depenses) {
@@ -78,6 +105,11 @@ export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): Mouve
       sens: 'sortie',
       statut: statutNormalise(d.statut),
       date: d.date_depense,
+      idSource: d.id,
+      estEcheance: false,
+      categorie_id: d.categorie_id,
+      note: d.note,
+      date_paiement: d.date_paiement,
     });
   }
   for (const e of donnees.echeances_charges) {
@@ -91,6 +123,11 @@ export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): Mouve
       sens: 'sortie',
       statut: statutNormalise(e.statut),
       date: e.date_echeance,
+      idSource: e.id,
+      estEcheance: true,
+      categorie_id: parent?.categorie_id,
+      note: parent?.note,
+      date_paiement: e.date_paiement,
     });
   }
   for (const e of donnees.echeances_credits) {
@@ -104,18 +141,26 @@ export function mouvementsDuJour(donnees: DonneesComplete, date: DateISO): Mouve
       sens: 'sortie',
       statut: statutNormalise(e.statut),
       date: e.date_echeance,
+      idSource: e.id,
+      estEcheance: true,
+      date_paiement: e.date_paiement,
     });
   }
   for (const m of donnees.mouvements_epargne) {
-    if (m.statut !== 'prevu' || m.date_mouvement !== date) continue;
+    if (m.date_mouvement !== date) continue;
+    if (!inclureEpargneRealisee && m.statut !== 'prevu') continue;
     mouvements.push({
       id: `epargne-${m.id}`,
       type: 'epargne',
-      libelle: m.libelle ?? (m.type === 'versement' ? 'Versement prévu' : 'Retrait prévu'),
+      libelle: m.libelle ?? (m.type === 'versement' ? 'Versement' : 'Retrait'),
       montant: m.montant,
       sens: 'epargne',
-      statut: 'prevu',
+      statut: statutNormalise(m.statut),
       date: m.date_mouvement,
+      idSource: m.id,
+      estEcheance: false,
+      sousType: m.type,
+      note: m.libelle,
     });
   }
 
@@ -187,4 +232,25 @@ export function prochainesMouvements(
     }
   }
   return tous.sort((a, b) => compareDates(a.date, b.date)).slice(0, limite);
+}
+
+/**
+ * Toutes les opérations du Journal (SPEC-JOURNAL §2.4) — toutes natures,
+ * tous statuts, épargne réalisée incluse, sans double comptage (les templates
+ * récurrents restent remplacés par leurs échéances).
+ */
+export function tousLesMouvements(donnees: DonneesComplete): MouvementJour[] {
+  const dates = new Set<string>();
+  for (const r of donnees.revenus) if (!r.est_recurrent) dates.add(r.date_debut);
+  for (const e of donnees.echeances_revenus) dates.add(e.date_echeance);
+  for (const d of donnees.depenses) dates.add(d.date_depense);
+  for (const e of donnees.echeances_charges) dates.add(e.date_echeance);
+  for (const e of donnees.echeances_credits) dates.add(e.date_echeance);
+  for (const m of donnees.mouvements_epargne) dates.add(m.date_mouvement);
+
+  const mouvements: MouvementJour[] = [];
+  for (const date of dates) {
+    mouvements.push(...mouvementsDuJour(donnees, date, true));
+  }
+  return mouvements;
 }

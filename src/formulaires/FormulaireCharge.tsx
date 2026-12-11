@@ -32,7 +32,7 @@ import {
   marqueEcheancePayee,
   supprimeCharge,
 } from '../db/repositories';
-import { restaureCharge } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui, estDansMois, moisDe } from '../engine/dates';
 import type { NouvelleCharge } from '../db/repositories';
 import type { Charge, DateISO, EcheanceCharge, Id } from '../types';
@@ -161,9 +161,8 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
 
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
-    const echeances = donnees.echeances_charges.filter((e) => e.charge_id === edition.id);
     try {
-      await supprimeCharge(edition.id);
+      const snapshot = await supprimeCharge(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -174,7 +173,7 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
           onClick: () => {
             void (async () => {
               try {
-                await restaureCharge(edition, echeances);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Charge « ${edition.libelle} » restaurée.` });
               } catch (err) {

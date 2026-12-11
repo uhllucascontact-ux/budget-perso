@@ -23,9 +23,11 @@ import type {
   Id,
   MouvementEpargne,
   ObjectifEpargne,
+  PayloadSuppression,
   Revenu,
   StatutMouvement,
   DonneesComplete,
+  Suppression,
 } from '../types';
 import { donneesVides } from '../types';
 import { genererId } from '../id';
@@ -251,6 +253,35 @@ export async function remplaceTout(donnees: DonneesComplete): Promise<void> {
 
 export async function reinitialiseDonnees(): Promise<void> {
   await remplaceTout(donneesVides());
+}
+
+// ---------------------------------------------------------------------------
+// Suppressions : instantanés pour la corbeille du Journal (SPEC-JOURNAL §3)
+// ---------------------------------------------------------------------------
+
+/** Construit l'instantané durable d'une opération supprimée (§9.4). */
+function fabriqueSuppression(payload: PayloadSuppression): Suppression {
+  const base = { id: genererId(), nature: payload.nature, date_suppression: aujourdhui() };
+  switch (payload.nature) {
+    case 'revenu':
+      return { ...base, libelle: payload.objet.libelle, montant: payload.objet.montant, sens: 'entree', payload };
+    case 'depense':
+      return { ...base, libelle: payload.objet.libelle, montant: payload.objet.montant, sens: 'sortie', payload };
+    case 'charge':
+      return { ...base, libelle: payload.objet.libelle, montant: payload.objet.montant, sens: 'sortie', payload };
+    case 'credit':
+      return { ...base, libelle: payload.objet.libelle, montant: payload.objet.mensualite, sens: 'sortie', payload };
+    case 'objectif':
+      return { ...base, libelle: payload.objet.libelle, montant: payload.objet.cible, sens: 'epargne', payload };
+    case 'mouvement_epargne':
+      return {
+        ...base,
+        libelle: payload.objet.libelle ?? (payload.objet.type === 'versement' ? 'Versement' : 'Retrait'),
+        montant: payload.objet.montant,
+        sens: 'epargne',
+        payload,
+      };
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -514,16 +545,28 @@ export async function majRevenu(id: Id, maj: Partial<NouveauRevenu>): Promise<Re
   return revenu;
 }
 
-export async function supprimeRevenu(id: Id): Promise<void> {
+export async function supprimeRevenu(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  const tx = db.transaction(['revenus', 'echeances_revenus'], 'readwrite');
+  const tx = db.transaction(['revenus', 'echeances_revenus', 'suppressions'], 'readwrite');
+  const revenu = await tx.objectStore('revenus').get(id);
+  exige(existe(revenu), 'Revenu introuvable.');
   await tx.objectStore('revenus').delete(id);
   const echeances = await tx.objectStore('echeances_revenus').index('par-parent').getAll(id);
   // §6.3 : échéances futures non payées supprimées, historique et paiements conservés.
-  for (const idSuppr of selectionneEcheancesASupprimer(echeances, aujourdhui())) {
+  const idsSuppr = selectionneEcheancesASupprimer(echeances, aujourdhui());
+  for (const idSuppr of idsSuppr) {
     await tx.objectStore('echeances_revenus').delete(idSuppr);
   }
+  // Instantané durable pour la corbeille du Journal : template + échéances
+  // supprimées uniquement (les payées restent en base, §3.4 SPEC-JOURNAL).
+  const snapshot = fabriqueSuppression({
+    nature: 'revenu',
+    objet: revenu as Revenu,
+    enfants: echeances.filter((e) => idsSuppr.includes(e.id)),
+  });
+  await tx.objectStore('suppressions').put(snapshot);
   await tx.done;
+  return snapshot;
 }
 
 // ---------------------------------------------------------------------------
@@ -636,15 +679,25 @@ export async function majCharge(id: Id, maj: Partial<NouvelleCharge>): Promise<C
   return charge;
 }
 
-export async function supprimeCharge(id: Id): Promise<void> {
+export async function supprimeCharge(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  const tx = db.transaction(['charges', 'echeances_charges'], 'readwrite');
+  const tx = db.transaction(['charges', 'echeances_charges', 'suppressions'], 'readwrite');
+  const charge = await tx.objectStore('charges').get(id);
+  exige(existe(charge), 'Charge introuvable.');
   await tx.objectStore('charges').delete(id);
   const echeances = await tx.objectStore('echeances_charges').index('par-parent').getAll(id);
-  for (const idSuppr of selectionneEcheancesASupprimer(echeances, aujourdhui())) {
+  const idsSuppr = selectionneEcheancesASupprimer(echeances, aujourdhui());
+  for (const idSuppr of idsSuppr) {
     await tx.objectStore('echeances_charges').delete(idSuppr);
   }
+  const snapshot = fabriqueSuppression({
+    nature: 'charge',
+    objet: charge as Charge,
+    enfants: echeances.filter((e) => idsSuppr.includes(e.id)),
+  });
+  await tx.objectStore('suppressions').put(snapshot);
   await tx.done;
+  return snapshot;
 }
 
 // ---------------------------------------------------------------------------
@@ -754,15 +807,25 @@ export async function majCredit(id: Id, maj: Partial<NouveauCredit>): Promise<Cr
   return credit;
 }
 
-export async function supprimeCredit(id: Id): Promise<void> {
+export async function supprimeCredit(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  const tx = db.transaction(['credits', 'echeances_credits'], 'readwrite');
+  const tx = db.transaction(['credits', 'echeances_credits', 'suppressions'], 'readwrite');
+  const credit = await tx.objectStore('credits').get(id);
+  exige(existe(credit), 'Crédit introuvable.');
   await tx.objectStore('credits').delete(id);
   const echeances = await tx.objectStore('echeances_credits').index('par-parent').getAll(id);
-  for (const idSuppr of selectionneEcheancesASupprimer(echeances, aujourdhui())) {
+  const idsSuppr = selectionneEcheancesASupprimer(echeances, aujourdhui());
+  for (const idSuppr of idsSuppr) {
     await tx.objectStore('echeances_credits').delete(idSuppr);
   }
+  const snapshot = fabriqueSuppression({
+    nature: 'credit',
+    objet: credit as Credit,
+    enfants: echeances.filter((e) => idsSuppr.includes(e.id)),
+  });
+  await tx.objectStore('suppressions').put(snapshot);
   await tx.done;
+  return snapshot;
 }
 
 // ---------------------------------------------------------------------------
@@ -813,9 +876,16 @@ export async function majDepense(id: Id, maj: Partial<NouvelleDepense>): Promise
   return depense;
 }
 
-export async function supprimeDepense(id: Id): Promise<void> {
+export async function supprimeDepense(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  await db.delete('depenses', id);
+  const tx = db.transaction(['depenses', 'suppressions'], 'readwrite');
+  const depense = await tx.objectStore('depenses').get(id);
+  exige(existe(depense), 'Dépense introuvable.');
+  await tx.objectStore('depenses').delete(id);
+  const snapshot = fabriqueSuppression({ nature: 'depense', objet: depense as Depense, enfants: [] });
+  await tx.objectStore('suppressions').put(snapshot);
+  await tx.done;
+  return snapshot;
 }
 
 // ---------------------------------------------------------------------------
@@ -934,15 +1004,26 @@ export async function majObjectif(id: Id, maj: Partial<NouvelObjectif>): Promise
 }
 
 /** §6.3 — les mouvements liés deviennent `objectif_id = NULL` (E conservée). */
-export async function supprimeObjectif(id: Id): Promise<void> {
+export async function supprimeObjectif(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  const tx = db.transaction(['objectifs_epargne', 'mouvements_epargne'], 'readwrite');
+  const tx = db.transaction(['objectifs_epargne', 'mouvements_epargne', 'suppressions'], 'readwrite');
+  const objectif = await tx.objectStore('objectifs_epargne').get(id);
+  exige(existe(objectif), 'Objectif introuvable.');
   await tx.objectStore('objectifs_epargne').delete(id);
   const mouvements = await tx.objectStore('mouvements_epargne').index('par-objectif').getAll(id);
   for (const m of mouvements) {
     await tx.objectStore('mouvements_epargne').put({ ...m, objectif_id: null });
   }
+  // Instantané : l'objectif + ses mouvements avec leur lien (restaurés à
+  // l'identique par `restaureObjectif`, §3.8 SPEC-JOURNAL).
+  const snapshot = fabriqueSuppression({
+    nature: 'objectif',
+    objet: objectif as ObjectifEpargne,
+    enfants: mouvements,
+  });
+  await tx.objectStore('suppressions').put(snapshot);
   await tx.done;
+  return snapshot;
 }
 
 export interface NouveauMouvementEpargne {
@@ -997,9 +1078,20 @@ export async function majMouvementEpargne(
   return mouvement;
 }
 
-export async function supprimeMouvementEpargne(id: Id): Promise<void> {
+export async function supprimeMouvementEpargne(id: Id): Promise<Suppression> {
   const db = await ouvreBase();
-  await db.delete('mouvements_epargne', id);
+  const tx = db.transaction(['mouvements_epargne', 'suppressions'], 'readwrite');
+  const mouvement = await tx.objectStore('mouvements_epargne').get(id);
+  exige(existe(mouvement), 'Mouvement d’épargne introuvable.');
+  await tx.objectStore('mouvements_epargne').delete(id);
+  const snapshot = fabriqueSuppression({
+    nature: 'mouvement_epargne',
+    objet: mouvement as MouvementEpargne,
+    enfants: [],
+  });
+  await tx.objectStore('suppressions').put(snapshot);
+  await tx.done;
+  return snapshot;
 }
 
 // ---------------------------------------------------------------------------

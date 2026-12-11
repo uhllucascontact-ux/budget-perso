@@ -86,3 +86,28 @@
   icônes). Hors ligne : app shell pré-caché, assets hashés mis en cache à la volée (documenté).
 - Reste : publication GitHub Pages (workflow + dépôt + intervention utilisateur pour
   l'authentification), recette finale sur appareil réel, rapport de tests final.
+- Prépa publication : workflow `.github/workflows/deploy.yml` (build + tests + Pages),
+  `.gitignore`, métadonnées, README section Publication, validation du build de production
+  (`npm run preview`, 8/8 titres OK).
+- **PUBLICATION RÉUSSIE** : GitHub CLI v2.106.1 installé, authentification utilisateur
+  (`uhllucascontact-ux`), dépôt public `budget-perso` créé, commit initial (102 fichiers),
+  push `main`, Pages activé (`build_type: workflow`), workflow exécuté avec succès (build 21 s +
+  deploy 11 s, tests exécutés sur CI). URL vérifiée en HTTP réel :
+  https://uhllucascontact-ux.github.io/budget-perso/ — **projet terminé**.
+- **ÉVOLUTION DEMANDÉE PAR L'UTILISATEUR** (après usage réel) : onglet « Journal » listant toutes
+  les opérations confondues (chronologique, filtres) avec actions de gestion : modifier, supprimer,
+  et **annuler un paiement** (échéance charge/crédit → retour à « à payer », CRD et soldes
+  recalculés). Motif : le paiement d'une mensualité de crédit est aujourd'hui irréversible depuis
+  l'UI. Conception ui-ux-designer puis implémentation senior-developer, publication auto.
+  **Extension demandée la même journée** : section « Supprimé » du Journal — toute opération
+  supprimée (y compris un crédit) reste restaurable (Restaurer / Supprimer définitivement),
+  avec l'historique des suppressions. Décision : corbeille par instantanés (snapshots), la
+  restauration est l'inverse exact des règles §6.3, vérifiée par tests.
+- **JOURNAL + CORBEILLE LIVRÉS ET VÉRIFIÉS** : écran `/journal` (onglets Opérations/Supprimé,
+  filtres, matrice d'actions, annulation de paiement avec « Rétablir », restauration depuis la
+  corbeille, suppression définitive), corbeille persistée (`suppressions`, snapshots §6.3),
+  export/import incluant la corbeille, badges de statut corrigés, 6 formulaires sur le chemin
+  snapshot. 153/153 tests (25 nouveaux). Parcours CDP **24/24** dont le cas utilisateur exact
+  (payer une mensualité → Annuler le paiement → CRD recalculé en base → Rétablir) et les flux
+  corbeille (aucun doublon prouvé). Captures relues par l'Orchestrator : conformes.
+  Régression finale vérifiée par l'Orchestrator (tsc 0, build OK, 153/153).

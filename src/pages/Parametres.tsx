@@ -21,9 +21,10 @@ import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { remplaceTout } from '../db/repositories';
+import { listeSuppressions, remplaceSuppressions } from '../db/restaurations';
 import { exporteCSV, exporteJSONTexte, importeJSON } from '../engine/exportImport';
 import { aujourdhui } from '../engine/dates';
-import type { DonneesComplete } from '../types';
+import type { DonneesComplete, Suppression } from '../types';
 import { useTheme, type ModeTheme } from '../theme';
 
 const CLE_DERNIERE_SAUVEGARDE = 'budgetperso-derniere-sauvegarde';
@@ -71,19 +72,22 @@ export function Parametres() {
   const inputFichierRef = useRef<HTMLInputElement | null>(null);
   const [erreursImport, setErreursImport] = useState<string[]>([]);
   const [apercu, setApercu] = useState<DonneesComplete | null>(null);
+  const [apercuSuppressions, setApercuSuppressions] = useState<Suppression[]>([]);
   const [nomFichierImport, setNomFichierImport] = useState('');
   const [confirmImport, setConfirmImport] = useState(false);
   const [derniereSauvegarde, setDerniereSauvegarde] = useState<string | null>(litDerniereSauvegarde);
 
   function surExportJSON(): void {
-    telechargeFichier(
-      `budgetperso-sauvegarde-${aujourdhui()}.json`,
-      exporteJSONTexte(donnees),
-      'application/json',
-    );
-    enregistreDerniereSauvegarde();
-    setDerniereSauvegarde(litDerniereSauvegarde());
-    afficheToast({ type: 'succes', message: 'Sauvegarde JSON téléchargée.' });
+    void (async () => {
+      telechargeFichier(
+        `budgetperso-sauvegarde-${aujourdhui()}.json`,
+        exporteJSONTexte(donnees, await listeSuppressions()),
+        'application/json',
+      );
+      enregistreDerniereSauvegarde();
+      setDerniereSauvegarde(litDerniereSauvegarde());
+      afficheToast({ type: 'succes', message: 'Sauvegarde JSON téléchargée.' });
+    })();
   }
 
   function surExportCSV(): void {
@@ -110,6 +114,7 @@ export function Parametres() {
         return;
       }
       setApercu(resultat.donnees);
+      setApercuSuppressions(resultat.suppressions);
       setNomFichierImport(fichier.name);
       setConfirmImport(true);
     } catch (err) {
@@ -121,8 +126,10 @@ export function Parametres() {
     if (apercu === null) return;
     try {
       await remplaceTout(apercu);
+      await remplaceSuppressions(apercuSuppressions);
       await rafraichit();
       setApercu(null);
+      setApercuSuppressions([]);
       afficheToast({ type: 'succes', message: 'Données importées avec succès.' });
     } catch (err) {
       setErreursImport([err instanceof Error ? err.message : 'Écriture dans la base locale impossible.']);

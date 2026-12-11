@@ -12,7 +12,7 @@ import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { ajouteMouvementEpargne, majMouvementEpargne, supprimeMouvementEpargne } from '../db/repositories';
-import { restaureMouvementEpargne } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
 import type { DateISO, MouvementEpargne } from '../types';
 import { aDesErreurs, valideSaisie, type ErreursSaisie } from './validation';
@@ -108,7 +108,7 @@ export function FormulaireMouvementEpargne({
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
     try {
-      await supprimeMouvementEpargne(edition.id);
+      const snapshot = await supprimeMouvementEpargne(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -119,7 +119,7 @@ export function FormulaireMouvementEpargne({
           onClick: () => {
             void (async () => {
               try {
-                await restaureMouvementEpargne(edition);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: 'Mouvement d’épargne restauré.' });
               } catch (err) {

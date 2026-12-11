@@ -130,6 +130,8 @@ export interface ConfirmDialogProps {
   onConfirmer: () => void;
   /** Action destructive : bouton négatif (§2.1). */
   dangereux?: boolean;
+  /** Libellé du bouton ghost (« Retour » dans le Journal, §4.2 SPEC-JOURNAL). */
+  libelleAnnuler?: string;
   children?: ReactNode;
 }
 
@@ -141,6 +143,7 @@ export function ConfirmDialog({
   libelleConfirmer,
   onConfirmer,
   dangereux = false,
+  libelleAnnuler = 'Annuler',
   children,
 }: ConfirmDialogProps) {
   return (
@@ -152,7 +155,7 @@ export function ConfirmDialog({
       pied={
         <>
           <Button variante="ghost" onClick={onFermer}>
-            Annuler
+            {libelleAnnuler}
           </Button>
           <Button
             variante={dangereux ? 'negatif' : 'primaire'}

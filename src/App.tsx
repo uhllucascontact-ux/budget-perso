@@ -16,6 +16,7 @@ import { EcranCalendrier } from './pages/EcranCalendrier';
 import { EcranCharges } from './pages/EcranCharges';
 import { EcranCredits } from './pages/EcranCredits';
 import { EcranEpargne } from './pages/EcranEpargne';
+import { EcranJournal } from './pages/EcranJournal';
 import { EcranOperations } from './pages/EcranOperations';
 import { EcranStats } from './pages/EcranStats';
 import { Parametres } from './pages/Parametres';
@@ -57,6 +58,7 @@ function Application() {
           <Route path="/charges" element={<EcranCharges />} />
           <Route path="/credits" element={<EcranCredits />} />
           <Route path="/calendrier" element={<EcranCalendrier />} />
+          <Route path="/journal" element={<EcranJournal />} />
           <Route path="/stats" element={<EcranStats />} />
           <Route path="/epargne" element={<EcranEpargne />} />
           <Route path="/parametres" element={<Parametres />} />

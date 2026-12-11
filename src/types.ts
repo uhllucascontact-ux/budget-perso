@@ -192,6 +192,41 @@ export function donneesVides(): DonneesComplete {
   };
 }
 
+/** Nature d'une opération supprimée (section « Supprimé » du Journal). */
+export type NatureSuppression =
+  | 'revenu'
+  | 'depense'
+  | 'charge'
+  | 'credit'
+  | 'objectif'
+  | 'mouvement_epargne';
+
+/** Instantané complet d'une opération supprimée et de ses enfants. */
+export type PayloadSuppression =
+  | { nature: 'revenu'; objet: Revenu; enfants: EcheanceRevenu[] }
+  | { nature: 'depense'; objet: Depense; enfants: [] }
+  | { nature: 'charge'; objet: Charge; enfants: EcheanceCharge[] }
+  | { nature: 'credit'; objet: Credit; enfants: EcheanceCredit[] }
+  | { nature: 'objectif'; objet: ObjectifEpargne; enfants: MouvementEpargne[] }
+  | { nature: 'mouvement_epargne'; objet: MouvementEpargne; enfants: [] };
+
+/**
+ * Entrée de la corbeille du Journal (§3.2 de design/SPEC-JOURNAL.md) :
+ * conservation illimitée, restaurable à tout moment, purgée uniquement par
+ * « Supprimer définitivement ». Incluse dans l'export JSON §6.4.
+ */
+export interface Suppression {
+  id: Id;
+  nature: NatureSuppression;
+  /** Date de la suppression (AAAA-MM-JJ). */
+  date_suppression: DateISO;
+  libelle: string;
+  /** Montant de l'opération (toujours positif). */
+  montant: number;
+  sens: 'entree' | 'sortie' | 'epargne';
+  payload: PayloadSuppression;
+}
+
 /** Paramètres d'une récurrence (§2.1). */
 export interface ParametresRecurrence {
   frequence_unite: FrequenceUnite;

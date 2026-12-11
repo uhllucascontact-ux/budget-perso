@@ -19,7 +19,7 @@ import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { ajouteDepense, majDepense, supprimeDepense } from '../db/repositories';
-import { restaureDepense } from '../db/restaurations';
+import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
 import type { NouvelleDepense } from '../db/repositories';
 import type { DateISO, Depense, Id, StatutMouvement } from '../types';
@@ -103,7 +103,7 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
   async function surSuppression(): Promise<void> {
     if (edition === null) return;
     try {
-      await supprimeDepense(edition.id);
+      const snapshot = await supprimeDepense(edition.id);
       await rafraichit();
       onFermer();
       afficheToast({
@@ -114,7 +114,7 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
           onClick: () => {
             void (async () => {
               try {
-                await restaureDepense(edition);
+                await annuleSuppression(snapshot);
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Dépense « ${edition.libelle} » restaurée.` });
               } catch (err) {

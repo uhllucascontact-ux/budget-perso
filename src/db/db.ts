@@ -23,10 +23,11 @@ import type {
   MouvementEpargne,
   ObjectifEpargne,
   Revenu,
+  Suppression,
 } from '../types';
 
 export const NOM_BASE = 'budgetperso';
-export const VERSION_SCHEMA_BASE = 2;
+export const VERSION_SCHEMA_BASE = 3;
 
 export interface BudgetDB extends DBSchema {
   comptes: {
@@ -81,6 +82,11 @@ export interface BudgetDB extends DBSchema {
     value: MouvementEpargne;
     indexes: { 'par-objectif': Id; 'par-date': DateISO };
   };
+  suppressions: {
+    key: Id;
+    value: Suppression;
+    indexes: { 'par-date': DateISO };
+  };
 }
 
 export const NOMS_STORES = [
@@ -95,6 +101,7 @@ export const NOMS_STORES = [
   'echeances_credits',
   'objectifs_epargne',
   'mouvements_epargne',
+  'suppressions',
 ] as const;
 
 export type NomStore = (typeof NOMS_STORES)[number];
@@ -171,6 +178,13 @@ export function ouvreBase(): Promise<IDBPDatabase<BudgetDB>> {
               await revenus.put({ ...r, note: r.note ?? null });
             }
           }
+        }
+
+        // v3 — corbeille du Journal (design/SPEC-JOURNAL §9.4) : instantanés
+        // des opérations supprimées, conservation illimitée.
+        if (ancienneVersion < 3) {
+          const suppressions = db.createObjectStore('suppressions', { keyPath: 'id' });
+          suppressions.createIndex('par-date', 'date_suppression');
         }
       },
       blocked() {
