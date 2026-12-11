@@ -1,0 +1,88 @@
+# Journal — BudgetPerso
+
+## 2026-12-11
+
+- Création du projet `BudgetPerso/` (neuf, sans héritage d'ancien projet).
+- Exploration environnement : Node 26.13, npm 11.20, Python 3.13, git 2.56 ; `gh` CLI absent ;
+  pas de dépôt Git local ni de credentials GitHub trouvés sur la machine.
+- Cahier des charges rédigé et validé (persistance Supabase).
+- Lancement en parallèle : modèle financier (game-designer) et charte UI/UX (ui-ux-designer).
+- Livraison des deux specs : `specs/MODELE-FINANCIER.md` (11 entités, algorithme de récurrence,
+  9 formules du tableau de bord avec exemple chiffré, 11 cas limites, 10 critères de test) et
+  `design/SPEC-UI.md` (charte clair/sombre, ~15 composants, 10 écrans, responsive 360→1920).
+  Vérifiées et validées par l'Orchestrator.
+- Discussion confidentialité : l'utilisateur choisit le mode « données locales uniquement ».
+  Supabase retiré de l'architecture ; persistance en IndexedDB + export/import manuel.
+  Cahier des charges et décisions mis à jour.
+- Lancement du senior-developer sur le socle : scaffold, couche de données locale, moteur de
+  calcul avec tests.
+- Socle : le moteur de calcul complet est écrit (dates, récurrence, dashboard, crédits, prévisions,
+  intégrité, export/import) + scaffold. Arrêt sur limite d'étapes avant tests/IndexedDB/UI.
+- Corrections de spec tranchées par l'Orchestrator : règle du solde `>=` (§3.1), mensualité crédit
+  215,62 € / CRD₁ 11 814,38 € (§5.3, §8.7 — valeur exacte 215,624287…), §8.9 N/A. Choix techniques
+  validés.
+- Socle suite : IndexedDB + repositories + 88 tests Vitest écrits ; typecheck vert ; 81/88 tests
+  verts (§8.5, §8.6, §8.10 vérifiés). Relance pour les 7 correctifs de tests et le build final.
+- **Socle terminé : 88/88 tests verts, typecheck 0 erreur.** Build bloqué uniquement par l'absence
+  de `src/main.tsx` (UI exclue de la mission, bootstrap décidé en tête de la mission UI).
+  npm audit : 5 vulnérabilités dev-only documentées ; react-router-dom → v7 autorisé ; vitest 5
+  différé en montée dédiée.
+- Lancement de la mission UI A : bootstrap, design system, layout, thème, premier lancement,
+  tableau de bord réel, paramètres export/import.
+- UI A (mi-parcours) : design system complet écrit (17 composants, thème clair/sombre, contexte de
+  données), react-router-dom 7 installée. Arrêt sur limite d'étapes avant layout/pages/bootstrap.
+  Décisions UI confirmées par l'Orchestrator (« Reste à payer » = charges + crédits restants,
+  bloc « Données locales », bouton d'ajout provisoire). Relance pour finir l'assemblage.
+- **UI A TERMINÉE et vérifiée** : build vert, 88/88 tests, rendus 360/1280px contrôlés par
+  captures (thèmes sombre et clair), valeurs dashboard conformes aux formules §3. Bug de la
+  bascule de thème corrigé et vérifié par l'Orchestrator (theme.tsx : `basculeTheme` se base
+  désormais sur le thème effectivement affiché, pas sur le mode stocké). Serveur de test arrêté.
+- Lancement UI B : écrans Revenus et Dépenses (CRUD, formulaires, CategorySelect, filtres).
+- UI B (code-complet) : CategorySelect complet, formulaires Revenu/Dépense branchés aux
+  repositories, écrans listes avec recherche/filtres/tris/groupement, feuille « + Ajouter »
+  opérationnelle, restaurations pour l'annulation de suppression, bug MontantInput corrigé.
+  98/98 tests, build vert. Vérification de parcours CDP restante (bug du script de test, pas de
+  l'app). Décisions Orchestrateur : description facultative ajoutée au schéma Revenu (demandée
+  par le CDC), feuille « + Ajouter » limitée à Revenu/Dépense jusqu'à la mission C.
+- **UI B TERMINÉE et vérifiée** : champ `note` ajouté aux revenus (migration schema v2,
+  rétrocompatibilité d'import testée), 101/101 tests, build vert. Parcours CDP **13/13** :
+  création → persistance → modification → statut → suppression confirmée → Annuler/restauration
+  → revenu récurrent (13 échéances matérialisées) → dashboard cohérent. Faux négatif du contrôle
+  de suppression diagnostiqué et corrigé par l'Orchestrator (le toast contient le libellé ; la
+  suppression est prouvée par le comptage de la table `depenses` = 0). Rendus 360/1280 relus et
+  validés. Serveur de test arrêté.
+- Lancement UI C1 : écrans Charges fixes & abonnements et Crédits (omission détectée dans le plan
+  de missions et corrigée : l'écran Charges n'était planifié nulle part).
+- **UI C1 TERMINÉE et vérifiée** : formulaires Charge/Crédit (fréquences, moyen de paiement, date
+  de fin, §7.8/§6.3/§7.3 respectées), écrans /charges et /credits, feuille « + Ajouter » à 4
+  entrées. Parcours CDP **16/16** dont preuves en base : échéances matérialisées (13 charge,
+  48 crédit), `depenses=0` après marquage payé (zéro double comptage), snapshot figé à l'édition,
+  `crd_apres` correct. 109/109 tests (vérifiés par l'Orchestrator), build vert, rendus validés.
+  « Duplication d'une charge » non implémentée (hors périmètre, retenue en limitation connue).
+- Décision Orchestrateur : corriger `importeJSON` pour restituer `moyen_paiement` et `note` des
+  charges (perte de données à la restauration) + test de rétrocompatibilité — intégré à la
+  mission UI C2.
+- Lancement UI C2 : écran Épargne & objectifs + correction export/import.
+- **UI C2 TERMINÉE et vérifiée** : correction `importeJSON` (symétrie vérifiée sur les 11 tables,
+  rétrocompatibilité testée), écran /epargne complet (objectifs, ProgressBar, versements/retraits,
+  historique, invariant D2 testé), feuille « + Ajouter » à 5 entrées. Parcours CDP **14/14**
+  vérifié par l'Orchestrator (dont D2 : S inchangé, E et D impactés ; aller-retour de sauvegarde
+  avec moyen de paiement/note restitués). 115/115 tests (vérifiés), build vert.
+- Faux contrôles de test corrigés par l'Orchestrator (collision « 50,00 » ⊂ « 250,00 ») :
+  contrôles de suppression/restauration désormais prouvés par comptage en base.
+- Lancement UI C3 : calendrier financier + statistiques (derniers écrans).
+- **UI C3 TERMINÉE et vérifiée** : /calendrier (grille multi-types, jours à forte charge §4.3,
+  détail du jour, prochaines échéances) et /stats (barres prévu/payé, donut annuel, courbes solde
+  et épargne, totaux annuels, variations mensuelles). 128/128 tests (13 nouveaux unitaires),
+  build vert. Parcours CDP **17/17** avec semis de 12 mois de données, totaux annuels exacts.
+  Captures relues par l'Orchestrator : rendus conformes en 360/1280 px. Observation cosmétique
+  reportée au polissage : titre « Statistiques » tronqué en mobile (largeur sélecteur d'année).
+- Lancement de la mission finale : PWA, icônes (générées par l'Orchestrator), README, polissage.
+- **MISSION FINALE TERMINÉE et vérifiée** : PWA (manifest FR, service worker maison sans
+  dépendance avec page hors ligne, enregistrement en production uniquement), icônes (4 PNG
+  générés par `tools/gen-icons.ps1` — service d'images IA indisponible, fallback script
+  System.Drawing validé visuellement), README complet en français, titre /stats non tronqué
+  (8/8 titres vérifiés à 360 px). 128/128 tests, build vert, `dist/` complet (manifest, SW,
+  icônes). Hors ligne : app shell pré-caché, assets hashés mis en cache à la volée (documenté).
+- Reste : publication GitHub Pages (workflow + dépôt + intervention utilisateur pour
+  l'authentification), recette finale sur appareil réel, rapport de tests final.

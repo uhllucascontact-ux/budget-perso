@@ -1,0 +1,36 @@
+# Dépendances
+node_modules/
+
+# Build
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Environnement (la configuration n'a jamais sa place dans le dépôt)
+.env
+.env.*
+!.env.example
+
+# Fichiers temporaires et caches
+*.tmp
+*.temp
+.cache/
+.vite/
+.vite-temp/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Éditeurs et systèmes
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+
+# Sorties d'outillage
+coverage/

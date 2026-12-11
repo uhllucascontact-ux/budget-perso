@@ -1,0 +1,255 @@
+/**
+ * Formulaire Dépense (SPEC-UI §2.7 / §4.4) — création et édition.
+ * Une dépense = un mouvement (§1.5) : pas de récurrence, la modification d'une
+ * ligne passée suit les règles §6.2 (gestion directe, jamais de doublon).
+ */
+import { useEffect, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { Button } from '../components/Button';
+import {
+  DateInput,
+  MontantInput,
+  NoteInput,
+  SegmentedControl,
+  TextInput,
+} from '../components/Champs';
+import { CategorySelect } from '../components/CategorySelect';
+import { BandeauErreur } from '../components/ErrorState';
+import { ConfirmDialog, Modal } from '../components/Modal';
+import { useToast } from '../components/Toasts';
+import { useDonnees } from '../donnees';
+import { ajouteDepense, majDepense, supprimeDepense } from '../db/repositories';
+import { restaureDepense } from '../db/restaurations';
+import { aujourdhui } from '../engine/dates';
+import type { NouvelleDepense } from '../db/repositories';
+import type { DateISO, Depense, Id, StatutMouvement } from '../types';
+import { aDesErreurs, estDateValide, valideSaisie, type ErreursSaisie } from './validation';
+
+export interface FormulaireDepenseProps {
+  ouvert: boolean;
+  edition: Depense | null;
+  onFermer: () => void;
+}
+
+export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepenseProps) {
+  const { donnees, rafraichit } = useDonnees();
+  const { afficheToast } = useToast();
+
+  const [libelle, setLibelle] = useState('');
+  const [montant, setMontant] = useState<number | null>(null);
+  const [dateDepense, setDateDepense] = useState<DateISO | ''>(aujourdhui());
+  const [categorieId, setCategorieId] = useState<Id>('');
+  const [statut, setStatut] = useState<StatutMouvement>('prevu');
+  const [datePaiement, setDatePaiement] = useState<DateISO | ''>(aujourdhui());
+  const [note, setNote] = useState('');
+
+  const [erreurs, setErreurs] = useState<ErreursSaisie>({});
+  const [erreurGlobale, setErreurGlobale] = useState<string | null>(null);
+  const [envoi, setEnvoi] = useState(false);
+  const [confirmSuppression, setConfirmSuppression] = useState(false);
+
+  useEffect(() => {
+    if (!ouvert) return;
+    setLibelle(edition?.libelle ?? '');
+    setMontant(edition?.montant ?? null);
+    setDateDepense(edition?.date_depense ?? aujourdhui());
+    setCategorieId(edition?.categorie_id ?? '');
+    setStatut(edition?.statut ?? 'prevu');
+    setDatePaiement(edition?.date_paiement ?? aujourdhui());
+    setNote(edition?.note ?? '');
+    setErreurs({});
+    setErreurGlobale(null);
+    setEnvoi(false);
+    setConfirmSuppression(false);
+  }, [ouvert, edition]);
+
+  async function surSoumission(): Promise<void> {
+    setErreurGlobale(null);
+    const e: ErreursSaisie = valideSaisie({ libelle, montant, date: dateDepense, categorieId });
+    if (statut === 'paye' && datePaiement !== '' && !estDateValide(datePaiement)) {
+      e.datePaiement = 'Indiquez une date de paiement valide.';
+    }
+    setErreurs(e);
+    if (aDesErreurs(e) || montant === null || dateDepense === '') return;
+
+    const input: NouvelleDepense = {
+      libelle: libelle.trim(),
+      montant,
+      categorie_id: categorieId,
+      date_depense: dateDepense,
+      statut,
+      date_paiement: statut === 'paye' ? (datePaiement === '' ? dateDepense : datePaiement) : null,
+      note: note.trim() === '' ? null : note.trim(),
+    };
+
+    setEnvoi(true);
+    try {
+      if (edition === null) {
+        await ajouteDepense(input);
+        afficheToast({ type: 'succes', message: `Dépense « ${input.libelle} » ajoutée.` });
+      } else {
+        await majDepense(edition.id, input);
+        afficheToast({ type: 'succes', message: `Dépense « ${input.libelle} » modifiée.` });
+      }
+      await rafraichit();
+      onFermer();
+    } catch (err) {
+      setErreurGlobale(err instanceof Error ? err.message : 'Enregistrement impossible.');
+    } finally {
+      setEnvoi(false);
+    }
+  }
+
+  async function surSuppression(): Promise<void> {
+    if (edition === null) return;
+    try {
+      await supprimeDepense(edition.id);
+      await rafraichit();
+      onFermer();
+      afficheToast({
+        type: 'succes',
+        message: `Dépense « ${edition.libelle} » supprimée.`,
+        action: {
+          label: 'Annuler',
+          onClick: () => {
+            void (async () => {
+              try {
+                await restaureDepense(edition);
+                await rafraichit();
+                afficheToast({ type: 'info', message: `Dépense « ${edition.libelle} » restaurée.` });
+              } catch (err) {
+                afficheToast({
+                  type: 'erreur',
+                  message: err instanceof Error ? err.message : 'Restauration impossible.',
+                });
+              }
+            })();
+          },
+        },
+      });
+    } catch (err) {
+      setErreurGlobale(err instanceof Error ? err.message : 'Suppression impossible.');
+      setConfirmSuppression(false);
+    }
+  }
+
+  return (
+    <>
+      <Modal
+        ouvert={ouvert}
+        onFermer={onFermer}
+        titre={edition === null ? 'Ajouter une dépense' : 'Modifier la dépense'}
+        taille="lg"
+        pied={
+          <>
+            {edition !== null && (
+              <Button
+                variante="destructif"
+                iconeGauche={Trash2}
+                onClick={() => setConfirmSuppression(true)}
+                className="w-full md:mr-auto md:w-auto"
+              >
+                Supprimer
+              </Button>
+            )}
+            <Button variante="ghost" onClick={onFermer} className="w-full md:w-auto">
+              Annuler
+            </Button>
+            <Button
+              variante="primaire"
+              chargement={envoi}
+              onClick={() => void surSoumission()}
+              className="w-full md:w-auto"
+            >
+              {edition === null ? 'Ajouter' : 'Enregistrer'}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          {erreurGlobale !== null && <BandeauErreur message={erreurGlobale} />}
+
+          <TextInput
+            label="Libellé"
+            value={libelle}
+            onChange={(e) => setLibelle(e.target.value)}
+            placeholder="Ex. : Courses du week-end"
+            erreur={erreurs.libelle}
+            autoComplete="off"
+          />
+
+          <MontantInput
+            label="Montant (€)"
+            valeur={montant}
+            onValeur={setMontant}
+            erreur={erreurs.montant}
+          />
+
+          <DateInput
+            label="Date"
+            valeur={dateDepense}
+            onValeur={setDateDepense}
+            erreur={erreurs.date}
+          />
+
+          <CategorySelect
+            type="depense"
+            categories={donnees.categories}
+            valeur={categorieId === '' ? null : categorieId}
+            onValeur={setCategorieId}
+            erreur={erreurs.categorie}
+            onCategoriesChange={() => void rafraichit()}
+          />
+
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-text-main">Statut</span>
+            <SegmentedControl<StatutMouvement>
+              label="Statut de la dépense"
+              valeur={statut}
+              onValeur={(v) => {
+                setStatut(v);
+                if (v === 'paye' && datePaiement === '') {
+                  setDatePaiement(dateDepense === '' ? aujourdhui() : dateDepense);
+                }
+              }}
+              options={[
+                { value: 'prevu', label: 'À payer' },
+                { value: 'paye', label: 'Payée' },
+              ]}
+            />
+          </div>
+
+          {statut === 'paye' && (
+            <DateInput
+              label="Date de paiement"
+              valeur={datePaiement}
+              onValeur={setDatePaiement}
+              erreur={erreurs.datePaiement}
+            />
+          )}
+
+          <NoteInput
+            label="Note (facultative)"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Détails utiles…"
+          />
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        ouvert={confirmSuppression}
+        onFermer={() => setConfirmSuppression(false)}
+        titre="Supprimer cette dépense ?"
+        description={
+          edition === null
+            ? ''
+            : `« ${edition.libelle} » sera supprimée définitivement. Vous pourrez annuler juste après.`
+        }
+        libelleConfirmer="Supprimer"
+        dangereux
+        onConfirmer={() => void surSuppression()}
+      />
+    </>
+  );
+}

@@ -1,0 +1,41 @@
+# Décisions — BudgetPerso
+
+## 2026-12-11 — corrections de spec et choix techniques
+
+- **Solde réel §3.1 : règle `date_paiement >= date_reference`** (et non `>`). Un mouvement payé le
+  jour même de la date de référence compte dans le solde ; `solde_initial` = solde à la veille.
+  Motif : l'exemple chiffré §3.10 (S = 4 365 €) inclut le salaire du 01-01 ; la règle stricte `>`
+  contredisait l'exemple.
+- **Mensualité de crédit §5.3/§8.7 : valeurs corrigées** à M = 215,62 € et CRD₁ = 11 814,38 €
+  (vérifié en arithmétique entière : 30/(1 − 1,0025⁻⁶⁰) = 215,624287… ; les valeurs 215,42/11 814,58
+  de la spec initiale et 215,63/11 814,37 d'une première correction manuelle étaient fausses).
+  La formule §5.1 fait foi.
+- **§8.9 (isolation RLS) : N/A** en architecture locale sans compte, documenté dans la spec.
+- **Choix techniques validés** (proposés par le senior-developer) : Tailwind 3.4 (config TS selon
+  SPEC-UI §1.9), Recharts 3, HashRouter (compatible GitHub Pages sans 404 personnalisée), `idb`
+  pour IndexedDB, Inter auto-hébergée via `@fontsource` (aucune dépendance réseau à l'exécution).
+
+## 2026-12-11 — révision après discussion confidentialité
+
+- **Persistance : stockage local navigateur uniquement (IndexedDB)**, Supabase abandonné.
+  Décision de l'utilisateur après discussion sur les risques de données financières en ligne.
+  Motif : aucune donnée ne quitte l'appareil ; synchronisation entre appareils par export/import
+  manuel ; perte de la synchro automatique acceptée. Conséquences : pas d'authentification, pas
+  de serveur ; le modèle financier (§1 de `specs/MODELE-FINANCIER.md`) est implémenté comme schéma
+  IndexedDB versionné au lieu de SQL, la logique de calcul reste inchangée.
+
+## 2026-12-11
+
+- **Persistance : Supabase** (PostgreSQL hébergé + auth) — validé le matin du 2026-12-11 puis
+  remplacé par le stockage local (voir révision ci-dessus, même date).
+- **Publication : GitHub Pages via GitHub Actions**, dépôt dédié `budget-perso`. Motif : reproduire
+  le principe de publication demandé (mise à jour par simple push), adresse web permanente,
+  gratuit. Le précédent projet GitHub de l'utilisateur n'étant pas retrouvable localement, c'est le
+  flux standard qui est appliqué.
+- **Frontend : React + TypeScript + Vite + Tailwind CSS + Recharts**, PWA. Motif : écosystème
+  mature, rendu soigné et responsive, maintenabilité.
+- **Projet indépendant** : dossier `BudgetPerso/` isolé, mémoire dans `BudgetPerso/docs/projet/`,
+  aucun fichier hérité d'un ancien projet.
+- **Ordre de production** : modèle financier (game-designer) ∥ charte UI/UX (ui-ux-designer), puis
+  implémentation (senior-developer). Écriture de `specs/` et `design/` par les spécialistes ; le
+  code n'est écrit qu'après validation des specs par l'Orchestrator.
