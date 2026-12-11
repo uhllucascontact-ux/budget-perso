@@ -2,13 +2,14 @@
  * Service worker BudgetPerso — écrit à la main, sans dépendance.
  * Stratégie :
  *  - install : pré-cache de l'app shell (page, manifest, icônes) ;
- *  - fetch (GET, même origine) : cache-first avec mise en cache à la volée des
- *    ressources du build (fichiers hashés inclus) ;
+ *  - fetch (GET, même origine) : navigation en réseau d'abord (mises à jour
+ *    immédiates, repli cache puis hors ligne) ; ressources statiques en
+ *    cache-first avec mise en cache à la volée (fichiers hashés inclus) ;
  *  - navigation hors ligne non cachée : repli sur l'app shell, sinon message ;
  *  - activation : purge des anciens caches + reprise des clients.
  */
 
-const VERSION = 'budgetperso-v1';
+const VERSION = 'budgetperso-v2';
 const CACHES_ANCIENS = []; // ex. : ['budgetperso-v0'] lors d'une prochaine version.
 
 const APP_SHELL = [
@@ -69,13 +70,22 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(requete.url);
   if (url.origin !== self.location.origin) return; // aucune ressource tierce.
 
-  // Navigation : app shell d'abord (SPA HashRouter), repli réseau puis hors ligne.
+  // Navigation : réseau d'abord pour servir la dernière version sans délai,
+  // repli sur l'app shell en cache (SPA HashRouter), puis page hors ligne.
   if (requete.mode === 'navigate') {
     event.respondWith(
-      caches.match('./index.html').then((cache) => {
-        if (cache !== undefined) return cache;
-        return fetch(requete).catch(() => reponseHorsLigne());
-      }),
+      fetch(requete)
+        .then((reponse) => {
+          const copie = reponse.clone();
+          caches.open(VERSION).then((c) => c.put('./index.html', copie));
+          return reponse;
+        })
+        .catch(() =>
+          caches.match('./index.html').then((cache) => {
+            if (cache !== undefined) return cache;
+            return reponseHorsLigne();
+          }),
+        ),
     );
     return;
   }
