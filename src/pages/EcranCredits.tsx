@@ -8,23 +8,32 @@ import { Check, CreditCard, Pencil, Plus } from 'lucide-react';
 import { Button, IconButton } from '../components/Button';
 import { Card } from '../components/Card';
 import { Badge } from '../components/Badge';
+import { ConfirmImpact } from '../components/ConfirmImpact';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { ProgressBar } from '../components/ProgressBar';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { useFormulaires } from '../formulaires';
-import { marqueEcheancePayee } from '../db/repositories';
+import { annulePaiement, marqueEcheancePayee } from '../db/repositories';
 import { aujourdhui } from '../engine/dates';
+import { simuleChangementStatut, type ImpactStatut } from '../impactStatut';
 import { formatDateAffichee, formatMontant, formatPourcent } from '../format';
 import type { Credit, EcheanceCredit } from '../types';
 import { syntheseCredit } from './logiqueCharges';
+
+interface ConfirmationPaiement {
+  credit: Credit;
+  echeance: EcheanceCredit;
+  impact: ImpactStatut;
+}
 
 export function EcranCredits() {
   const { donnees, rafraichit } = useDonnees();
   const { ouvreCredit } = useFormulaires();
   const { afficheToast } = useToast();
   const [paiement, setPaiement] = useState(false);
+  const [confirmation, setConfirmation] = useState<ConfirmationPaiement | null>(null);
 
   const echeancesParCredit = useMemo(() => {
     const map = new Map<string, EcheanceCredit[]>();
@@ -36,7 +45,7 @@ export function EcranCredits() {
     return map;
   }, [donnees.echeances_credits]);
 
-  async function surPaiement(credit: Credit, echeance: EcheanceCredit | undefined): Promise<void> {
+  function surPaiement(credit: Credit, echeance: EcheanceCredit | undefined): void {
     if (echeance === undefined) {
       afficheToast({
         type: 'info',
@@ -44,13 +53,47 @@ export function EcranCredits() {
       });
       return;
     }
+    // Confirmation avec impact chiffré : le solde annoncé est calculé par le
+    // moteur (jamais estimé) avant toute écriture.
+    const impact = simuleChangementStatut(
+      donnees,
+      { type: 'credit', estEcheance: true, idSource: echeance.id },
+      true,
+      aujourdhui(),
+    );
+    setConfirmation({ credit, echeance, impact });
+  }
+
+  async function executePaiement(): Promise<void> {
+    const cible = confirmation;
+    if (cible === null) return;
     setPaiement(true);
     try {
-      await marqueEcheancePayee('credit', echeance.id, aujourdhui());
+      await marqueEcheancePayee('credit', cible.echeance.id, aujourdhui());
       await rafraichit();
       afficheToast({
         type: 'succes',
-        message: `Mensualité de « ${credit.libelle} » payée le ${formatDateAffichee(aujourdhui())}.`,
+        message: `Mensualité de « ${cible.credit.libelle} » payée le ${formatDateAffichee(aujourdhui())}.`,
+        action: {
+          label: 'Rétablir',
+          onClick: () => {
+            void (async () => {
+              try {
+                await annulePaiement('credit', cible.echeance.id);
+                await rafraichit();
+                afficheToast({
+                  type: 'info',
+                  message: `Mensualité de « ${cible.credit.libelle} » repassée en à payer.`,
+                });
+              } catch (err) {
+                afficheToast({
+                  type: 'erreur',
+                  message: err instanceof Error ? err.message : 'Modification du statut impossible.',
+                });
+              }
+            })();
+          },
+        },
       });
     } catch (e) {
       afficheToast({
@@ -173,7 +216,7 @@ export function EcranCredits() {
                           taille="sm"
                           iconeGauche={Check}
                           chargement={paiement}
-                          onClick={() => void surPaiement(credit, prochaine)}
+                          onClick={() => surPaiement(credit, prochaine)}
                           pleineLargeur={false}
                         >
                           Payer la mensualité
@@ -188,6 +231,24 @@ export function EcranCredits() {
           </ul>
         )}
       </main>
+
+      {/* Confirmation avec impact chiffré (mission « sécurisation ») */}
+      <ConfirmImpact
+        ouvert={confirmation !== null}
+        onFermer={() => setConfirmation(null)}
+        titre="Marquer cette mensualité payée ?"
+        libelle={confirmation?.credit.libelle ?? ''}
+        montant={confirmation?.echeance.mensualite ?? 0}
+        impact={confirmation?.impact ?? { soldeAvant: 0, soldeApres: 0, sansImpact: true }}
+        libelleConfirmer="Marquer payée"
+        onConfirmer={() => void executePaiement()}
+      >
+        <p className="text-sm text-text-muted">
+          Échéance du{' '}
+          {confirmation !== null ? formatDateAffichee(confirmation.echeance.date_echeance) : ''}. Le
+          paiement pourra être annulé depuis le Journal, ou rétabli ici avec « Rétablir ».
+        </p>
+      </ConfirmImpact>
     </div>
   );
 }

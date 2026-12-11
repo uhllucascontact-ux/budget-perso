@@ -9,6 +9,7 @@ import { Button, IconButton } from '../components/Button';
 import { Card } from '../components/Card';
 import { SelectInput, Switch, TextInput } from '../components/Champs';
 import { PastilleCategorie } from '../components/CategorySelect';
+import { ConfirmImpact } from '../components/ConfirmImpact';
 import { EmptyState } from '../components/EmptyState';
 import { PageHeader } from '../components/PageHeader';
 import { Badge, type Ton } from '../components/Badge';
@@ -17,9 +18,17 @@ import { useDonnees } from '../donnees';
 import { useFormulaires } from '../formulaires';
 import { annulePaiement, marqueEcheancePayee } from '../db/repositories';
 import { aujourdhui, estDansMois, moisDe } from '../engine/dates';
+import { simuleChangementStatut, type ImpactStatut } from '../impactStatut';
 import { formatMontant, formatDateAffichee } from '../format';
 import type { Charge, EcheanceCharge, FrequenceUnite } from '../types';
 import { montantMensuelEquivalent, totalMensuelEquivalent } from './logiqueCharges';
+
+interface ConfirmationBascule {
+  charge: Charge;
+  echeance: EcheanceCharge;
+  versPaye: boolean;
+  impact: ImpactStatut;
+}
 
 const LIBELLE_UNITE: Record<FrequenceUnite, string> = {
   jours: 'jour(s)',
@@ -38,6 +47,7 @@ export function EcranCharges() {
   const [categorieId, setCategorieId] = useState('tous');
   const [unite, setUnite] = useState<'tous' | FrequenceUnite>('tous');
   const [statut, setStatut] = useState<FiltreStatut>('tous');
+  const [confirmation, setConfirmation] = useState<ConfirmationBascule | null>(null);
 
   const moisCourant = moisDe(aujourdhui());
   const rangs = useMemo(() => {
@@ -80,7 +90,7 @@ export function EcranCharges() {
   const filtresActifs =
     recherche.trim() !== '' || categorieId !== 'tous' || unite !== 'tous' || statut !== 'tous';
 
-  async function surToggle(charge: Charge, ech: EcheanceCharge | undefined): Promise<void> {
+  function surToggle(charge: Charge, ech: EcheanceCharge | undefined): void {
     if (ech === undefined) {
       afficheToast({
         type: 'info',
@@ -88,18 +98,58 @@ export function EcranCharges() {
       });
       return;
     }
+    // Aucune écriture avant confirmation : l'impact annoncé est calculé par le
+    // moteur (jamais estimé).
+    const versPaye = ech.statut !== 'paye';
+    const impact = simuleChangementStatut(
+      donnees,
+      { type: 'charge', estEcheance: true, idSource: ech.id },
+      versPaye,
+      aujourdhui(),
+    );
+    setConfirmation({ charge, echeance: ech, versPaye, impact });
+  }
+
+  async function executeBascule(): Promise<void> {
+    const cible = confirmation;
+    if (cible === null) return;
+    const { charge, echeance, versPaye } = cible;
     try {
-      if (ech.statut === 'paye') {
-        await annulePaiement('charge', ech.id);
-        afficheToast({ type: 'info', message: `« ${charge.libelle} » remise à payer.` });
+      if (versPaye) {
+        await marqueEcheancePayee('charge', echeance.id, aujourdhui());
       } else {
-        await marqueEcheancePayee('charge', ech.id, aujourdhui());
-        afficheToast({
-          type: 'succes',
-          message: `« ${charge.libelle} » marquée comme payée le ${formatDateAffichee(aujourdhui())}.`,
-        });
+        await annulePaiement('charge', echeance.id);
       }
       await rafraichit();
+      afficheToast({
+        type: versPaye ? 'succes' : 'info',
+        message: versPaye
+          ? `« ${charge.libelle} » marquée comme payée le ${formatDateAffichee(aujourdhui())}.`
+          : `« ${charge.libelle} » remise à payer.`,
+        action: {
+          label: 'Rétablir',
+          onClick: () => {
+            void (async () => {
+              try {
+                if (versPaye) {
+                  await annulePaiement('charge', echeance.id);
+                } else {
+                  // Retour à l'état précédent : le paiement est ré-appliqué à
+                  // sa date d'origine (jamais « aujourd'hui », §6.2).
+                  await marqueEcheancePayee('charge', echeance.id, echeance.date_paiement ?? aujourdhui());
+                }
+                await rafraichit();
+                afficheToast({ type: 'info', message: `Statut de « ${charge.libelle} » rétabli.` });
+              } catch (err) {
+                afficheToast({
+                  type: 'erreur',
+                  message: err instanceof Error ? err.message : 'Modification du statut impossible.',
+                });
+              }
+            })();
+          },
+        },
+      });
     } catch (e) {
       afficheToast({
         type: 'erreur',
@@ -323,7 +373,7 @@ export function EcranCharges() {
                         <Switch
                           label={`Marquer « ${charge.libelle} » payée ce mois`}
                           coche={ech?.statut === 'paye'}
-                          onCoche={() => void surToggle(charge, ech)}
+                          onCoche={() => surToggle(charge, ech)}
                         />
                         <IconButton
                           icone={Pencil}
@@ -340,6 +390,28 @@ export function EcranCharges() {
           </ul>
         )}
       </main>
+
+      {/* Confirmation avec impact chiffré (mission « sécurisation ») */}
+      <ConfirmImpact
+        ouvert={confirmation !== null}
+        onFermer={() => setConfirmation(null)}
+        titre={
+          confirmation?.versPaye === true
+            ? 'Marquer cette charge payée ?'
+            : 'Repasser cette charge en à payer ?'
+        }
+        libelle={confirmation?.charge.libelle ?? ''}
+        montant={confirmation?.echeance.montant ?? 0}
+        impact={confirmation?.impact ?? { soldeAvant: 0, soldeApres: 0, sansImpact: true }}
+        libelleConfirmer={confirmation?.versPaye === true ? 'Marquer payée' : 'Marquer à payer'}
+        onConfirmer={() => void executeBascule()}
+      >
+        <p className="text-sm text-text-muted">
+          Échéance du{' '}
+          {confirmation !== null ? formatDateAffichee(confirmation.echeance.date_echeance) : ''}. Le
+          changement pourra être annulé avec « Rétablir » juste après la validation.
+        </p>
+      </ConfirmImpact>
     </div>
   );
 }

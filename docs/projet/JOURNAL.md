@@ -111,3 +111,22 @@
   (payer une mensualité → Annuler le paiement → CRD recalculé en base → Rétablir) et les flux
   corbeille (aucun doublon prouvé). Captures relues par l'Orchestrator : conformes.
   Régression finale vérifiée par l'Orchestrator (tsc 0, build OK, 153/153).
+- Publication du Journal + corbeille effectuée (push → CI → Pages, déploiement vérifié).
+- Correctif service worker (retour utilisateur « l'app ne se met pas à jour ») : navigation en
+  réseau d'abord + purge du cache (v2) — déploiement vérifié. Explication : l'app installée
+  servait toujours sa copie locale ; les futures mises à jour s'appliquent dès l'ouverture.
+- **NOUVEAU RETOUR UTILISATEUR — ergonomie du statut payé/à payer** : marquer « payé » déduit le
+  solde (règle juste) mais surprend l'utilisateur en cas d'erreur. Décisions : (1) confirmation
+  avant tout changement de statut avec impact chiffré sur le solde (« passera de X à Y € ») ;
+  (2) toast « Rétablir » après ; (3) garde-fou anti double paiement (idempotence) + tests ;
+  (4) vérifier qu'aucune échéance déjà payée n'est affichée « à payer » (rapport utilisateur à
+  investiguer). Mission senior-developer en cours, puis publication auto.
+- Retour visuel utilisateur (capture) : Journal fonctionnel sur mobile ; confusion possible entre
+  échéances futures (dates 2027, projection 12 mois) et opérations effectuées — piste d'amélioration
+  « regrouper prévu / effectué » à proposer si gênant.
+- **SÉCURISATION STATUT LIVRÉE** : `appliqueStatutEcheance` idempotent (double paiement
+  impossible — prouvé par tests), `impactStatut.ts` (simulation par le vrai moteur),
+  `ConfirmImpact` « Votre solde passera de X € à Y € » branché sur /credits, /charges, Journal et
+  les 4 formulaires, toast « Rétablir » partout (date d'origine conservée §6.2). Cas utilisateur
+  §3.1 garanti et testé : un paiement antérieur à la date de référence n'est jamais re-déduit.
+  160/160 tests, build vert. Publication + vérification CDP de fumée en parallèle.

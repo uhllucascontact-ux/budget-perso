@@ -18,6 +18,7 @@ import {
 import { Button } from '../components/Button';
 import { Card, Pastille } from '../components/Card';
 import { SelectInput, TextInput, SegmentedControl } from '../components/Champs';
+import { ConfirmImpact } from '../components/ConfirmImpact';
 import { ConfirmDialog } from '../components/Modal';
 import { EmptyState } from '../components/EmptyState';
 import { ListRow } from '../components/ListRow';
@@ -43,6 +44,7 @@ import {
   supprimeDefinitivement,
 } from '../db/restaurations';
 import { aujourdhui, moisDe } from '../engine/dates';
+import { simuleChangementStatut, type ImpactStatut } from '../impactStatut';
 import { formatDateAffichee, formatMontant, formatMois } from '../format';
 import type { Suppression } from '../types';
 import {
@@ -105,6 +107,11 @@ export function EcranJournal() {
   const [dlgSuppression, setDlgSuppression] = useState<LigneJournal | null>(null);
   const [dlgRestauration, setDlgRestauration] = useState<Suppression | null>(null);
   const [dlgDefinitive, setDlgDefinitive] = useState<Suppression | null>(null);
+  const [dlgMarquage, setDlgMarquage] = useState<{
+    ligne: LigneJournal;
+    versPaye: boolean;
+    impact: ImpactStatut;
+  } | null>(null);
 
   const chargeSuppressions = useCallback(async () => {
     setSuppressions(await listeSuppressions());
@@ -171,23 +178,68 @@ export function EcranJournal() {
     return l.type === 'revenu' || l.type === 'charge' || l.type === 'credit' ? l.type : null;
   }
 
-  async function marquageRapide(l: LigneJournal, versPaye: boolean): Promise<void> {
+  function marquageRapide(l: LigneJournal, versPaye: boolean): void {
+    // Confirmation obligatoire avec impact chiffré : aucune écriture avant
+    // validation, l'impact annoncé est calculé par le moteur (jamais estimé).
+    const impact = simuleChangementStatut(
+      donnees,
+      { type: l.type, estEcheance: l.estEcheance, idSource: l.idSource },
+      versPaye,
+      aujourdhui(),
+    );
+    setDlgMarquage({ ligne: l, versPaye, impact });
+  }
+
+  async function appliqueMarquage(l: LigneJournal, versPaye: boolean, datePaiement: string): Promise<void> {
+    const nature = natureEcheance(l);
+    if (nature !== null) {
+      if (versPaye) await marqueEcheancePayee(nature, l.idSource, datePaiement);
+      else await annulePaiement(nature, l.idSource);
+    } else if (l.type === 'depense') {
+      await majDepense(
+        l.idSource,
+        versPaye ? { statut: 'paye', date_paiement: datePaiement } : { statut: 'prevu', date_paiement: null },
+      );
+    } else if (l.type === 'revenu') {
+      await majRevenu(
+        l.idSource,
+        versPaye ? { statut: 'paye', date_paiement: datePaiement } : { statut: 'prevu', date_paiement: null },
+      );
+    } else {
+      await majMouvementEpargne(l.idSource, { statut: versPaye ? 'realise' : 'prevu' });
+    }
+  }
+
+  async function executeMarquage(): Promise<void> {
+    const cible = dlgMarquage;
+    if (cible === null) return;
+    const { ligne: l, versPaye } = cible;
+    const dateOriginale = l.date_paiement ?? l.date;
     try {
-      const nature = natureEcheance(l);
-      if (nature !== null) {
-        if (versPaye) await marqueEcheancePayee(nature, l.idSource, aujourdhui());
-        else await annulePaiement(nature, l.idSource);
-      } else if (l.type === 'depense') {
-        await majDepense(l.idSource, versPaye ? { statut: 'paye', date_paiement: aujourdhui() } : { statut: 'prevu', date_paiement: null });
-      } else if (l.type === 'revenu') {
-        await majRevenu(l.idSource, versPaye ? { statut: 'paye', date_paiement: aujourdhui() } : { statut: 'prevu', date_paiement: null });
-      } else {
-        await majMouvementEpargne(l.idSource, { statut: versPaye ? 'realise' : 'prevu' });
-      }
+      await appliqueMarquage(l, versPaye, aujourdhui());
       await rafraichit();
       afficheToast({
         type: versPaye ? 'succes' : 'info',
         message: `« ${l.libelle} » ${versPaye ? (l.type === 'revenu' ? 'marqué reçu' : l.type === 'epargne' ? 'marqué réalisé' : 'marqué payé') : 'replacé en à payer'}.`,
+        action: {
+          label: 'Rétablir',
+          onClick: () => {
+            void (async () => {
+              try {
+                // Retour à l'état précédent, le paiement ré-appliqué à sa date
+                // d'origine (jamais « aujourd'hui », §6.2).
+                await appliqueMarquage(l, !versPaye, dateOriginale);
+                await rafraichit();
+                afficheToast({ type: 'info', message: `Statut de « ${l.libelle} » rétabli.` });
+              } catch (err) {
+                afficheToast({
+                  type: 'erreur',
+                  message: err instanceof Error ? err.message : 'Modification du statut impossible.',
+                });
+              }
+            })();
+          },
+        },
       });
     } catch (err) {
       afficheToast({
@@ -337,9 +389,9 @@ export function EcranJournal() {
         if (action === 'modifier') {
           ouvreEdition(l);
         } else if (action === 'marquer_paye') {
-          void marquageRapide(l, true);
+          marquageRapide(l, true);
         } else if (action === 'marquer_a_payer') {
-          void marquageRapide(l, false);
+          marquageRapide(l, false);
         } else if (action === 'annuler_paiement') {
           setDlgPaiement(l);
         } else {
@@ -673,7 +725,7 @@ export function EcranJournal() {
         )}
       </main>
 
-      {/* Annulation de paiement (§4.2 — textes exacts) */}
+      {/* Annulation de paiement (§4.2 — textes exacts) + impact chiffré */}
       <ConfirmDialog
         ouvert={dlgPaiement !== null}
         onFermer={() => setDlgPaiement(null)}
@@ -698,7 +750,55 @@ export function EcranJournal() {
             </div>
           </div>
         )}
+        {dlgPaiement !== null &&
+          (() => {
+            const impact = simuleChangementStatut(
+              donnees,
+              { type: dlgPaiement.type, estEcheance: dlgPaiement.estEcheance, idSource: dlgPaiement.idSource },
+              false,
+              aujourdhui(),
+            );
+            return (
+              <p className="text-sm font-medium text-text-main">
+                Votre solde passera de {formatMontant(impact.soldeAvant)} à{' '}
+                {formatMontant(impact.soldeApres)}.
+              </p>
+            );
+          })()}
       </ConfirmDialog>
+
+      {/* Confirmation de marquage payé/à payer avec impact chiffré */}
+      <ConfirmImpact
+        ouvert={dlgMarquage !== null}
+        onFermer={() => setDlgMarquage(null)}
+        titre={
+          dlgMarquage?.versPaye === true
+            ? dlgMarquage.ligne.type === 'revenu'
+              ? 'Marquer ce revenu reçu ?'
+              : dlgMarquage.ligne.type === 'epargne'
+                ? 'Marquer ce mouvement réalisé ?'
+                : 'Marquer cette opération payée ?'
+            : 'Repasser cette opération en à payer ?'
+        }
+        libelle={dlgMarquage?.ligne.libelle ?? ''}
+        montant={dlgMarquage?.ligne.montant ?? 0}
+        impact={dlgMarquage?.impact ?? { soldeAvant: 0, soldeApres: 0, sansImpact: true }}
+        libelleConfirmer={
+          dlgMarquage?.versPaye === true
+            ? dlgMarquage.ligne.type === 'revenu'
+              ? 'Marquer reçu'
+              : dlgMarquage.ligne.type === 'epargne'
+                ? 'Marquer réalisé'
+                : 'Marquer payé'
+            : 'Marquer à payer'
+        }
+        onConfirmer={() => void executeMarquage()}
+        note={
+          dlgMarquage?.ligne.type === 'epargne'
+            ? 'L’épargne ne déplace jamais d’argent du compte bancaire (D2).'
+            : undefined
+        }
+      />
 
       {/* Suppression d'une opération (§4.1) */}
       <ConfirmDialog

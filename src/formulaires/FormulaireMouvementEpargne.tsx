@@ -8,12 +8,14 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '../components/Button';
 import { DateInput, MontantInput, NoteInput, SegmentedControl, SelectInput } from '../components/Champs';
 import { BandeauErreur } from '../components/ErrorState';
+import { ConfirmImpact } from '../components/ConfirmImpact';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { ajouteMouvementEpargne, majMouvementEpargne, supprimeMouvementEpargne } from '../db/repositories';
 import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
+import { simuleAjout, type ImpactStatut } from '../impactStatut';
 import type { DateISO, MouvementEpargne } from '../types';
 import { aDesErreurs, valideSaisie, type ErreursSaisie } from './validation';
 
@@ -46,6 +48,7 @@ export function FormulaireMouvementEpargne({
   const [erreurGlobale, setErreurGlobale] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [confirmSuppression, setConfirmSuppression] = useState(false);
+  const [confirmationStatut, setConfirmationStatut] = useState<ImpactStatut | null>(null);
 
   useEffect(() => {
     if (!ouvert) return;
@@ -71,10 +74,30 @@ export function FormulaireMouvementEpargne({
     setErreurs(e);
     if (aDesErreurs(e) || montant === null || dateMouvement === '') return;
 
+    // Toute création d'un mouvement « réalisé » est confirmée : impact nul sur
+    // le solde (D2), explicitement annoncé.
+    if (edition === null) {
+      setConfirmationStatut(
+        simuleAjout(donnees, {
+          type: 'epargne',
+          montant: montant ?? 0,
+          date: dateMouvement,
+          versPaye: true,
+          datePaiement: dateMouvement,
+        }),
+      );
+      return;
+    }
+    await enregistre(false);
+  }
+
+  async function enregistre(avecRetablir: boolean): Promise<void> {
+    if (montant === null || dateMouvement === '') return;
     setEnvoi(true);
     try {
+      let idCree: string | null = null;
       if (edition === null) {
-        await ajouteMouvementEpargne({
+        const cree = await ajouteMouvementEpargne({
           objectif_id: objectifId === '' ? null : objectifId,
           type,
           montant,
@@ -82,6 +105,7 @@ export function FormulaireMouvementEpargne({
           statut: 'realise',
           libelle: note.trim() === '' ? null : note.trim(),
         });
+        idCree = cree.id;
         afficheToast({
           type: 'succes',
           message: `${type === 'versement' ? 'Versement' : 'Retrait'} de ${montant.toFixed(2).replace('.', ',')} € enregistré.`,
@@ -98,6 +122,30 @@ export function FormulaireMouvementEpargne({
       }
       await rafraichit();
       onFermer();
+      if (avecRetablir && idCree !== null) {
+        afficheToast({
+          type: 'info',
+          message: 'Mouvement d’épargne confirmé.',
+          action: {
+            label: 'Rétablir',
+            onClick: () => {
+              void (async () => {
+                try {
+                  // État précédent : aucun mouvement — la création est annulée.
+                  await supprimeMouvementEpargne(idCree);
+                  await rafraichit();
+                  afficheToast({ type: 'info', message: 'Mouvement d’épargne annulé.' });
+                } catch (err) {
+                  afficheToast({
+                    type: 'erreur',
+                    message: err instanceof Error ? err.message : 'Modification impossible.',
+                  });
+                }
+              })();
+            },
+          },
+        });
+      }
     } catch (err) {
       setErreurGlobale(err instanceof Error ? err.message : 'Enregistrement impossible.');
     } finally {
@@ -227,6 +275,23 @@ export function FormulaireMouvementEpargne({
         dangereux
         onConfirmer={() => void surSuppression()}
       />
+
+      {/* Confirmation avec impact chiffré : nul sur S (D2), explicitement annoncé */}
+      <ConfirmImpact
+        ouvert={confirmationStatut !== null}
+        onFermer={() => setConfirmationStatut(null)}
+        titre={type === 'versement' ? 'Enregistrer ce versement ?' : 'Enregistrer ce retrait ?'}
+        libelle={note.trim() === '' ? (type === 'versement' ? 'Versement' : 'Retrait') : note.trim()}
+        montant={montant ?? 0}
+        impact={confirmationStatut ?? { soldeAvant: 0, soldeApres: 0, sansImpact: true }}
+        libelleConfirmer="Enregistrer"
+        onConfirmer={() => void enregistre(true)}
+        note="L’épargne ne déplace jamais d’argent du compte bancaire (D2) : elle est déduite de votre argent dépensable."
+      >
+        <p className="text-sm text-text-muted">
+          Le mouvement pourra être annulé avec « Rétablir » juste après la validation.
+        </p>
+      </ConfirmImpact>
     </>
   );
 }

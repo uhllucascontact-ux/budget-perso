@@ -17,6 +17,7 @@ import {
   type Frequence,
 } from '../components/Champs';
 import { CategorySelect } from '../components/CategorySelect';
+import { ConfirmImpact } from '../components/ConfirmImpact';
 import { BandeauErreur } from '../components/ErrorState';
 import { ConfirmDialog, Modal } from '../components/Modal';
 import { useToast } from '../components/Toasts';
@@ -24,6 +25,7 @@ import { useDonnees } from '../donnees';
 import { ajouteRevenu, majRevenu, supprimeRevenu } from '../db/repositories';
 import { annuleSuppression } from '../db/restaurations';
 import { aujourdhui } from '../engine/dates';
+import { simuleAjout, simuleChangementStatut, type ImpactStatut } from '../impactStatut';
 import type { NouveauRevenu } from '../db/repositories';
 import type { DateISO, Id, Revenu, StatutMouvement } from '../types';
 import { aDesErreurs, estDateValide, valideSaisie, type ErreursSaisie } from './validation';
@@ -53,6 +55,12 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
   const [erreurGlobale, setErreurGlobale] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [confirmSuppression, setConfirmSuppression] = useState(false);
+  const [confirmationStatut, setConfirmationStatut] = useState<{
+    impact: ImpactStatut;
+    input: NouveauRevenu;
+    statutPrecedent: StatutMouvement;
+    datePrecedente: DateISO | null;
+  } | null>(null);
 
   // Pré-remplissage à l'ouverture (création = valeurs par défaut).
   useEffect(() => {
@@ -103,6 +111,41 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
       note: description.trim() === '' ? null : description.trim(),
     };
 
+    // Tout passage à reçu/à recevoir est confirmé avec l'impact chiffré réel.
+    const changementStatut = edition === null ? input.statut === 'paye' : edition.statut !== input.statut;
+    if (changementStatut) {
+      const impact =
+        edition === null
+          ? simuleAjout(donnees, {
+              type: 'revenu',
+              montant: input.montant,
+              date: input.date_debut,
+              versPaye: input.statut === 'paye',
+              datePaiement: input.date_paiement ?? input.date_debut,
+            })
+          : simuleChangementStatut(
+              donnees,
+              { type: 'revenu', estEcheance: false, idSource: edition.id },
+              input.statut === 'paye',
+              input.date_paiement ?? input.date_debut,
+            );
+      setConfirmationStatut({
+        impact,
+        input,
+        statutPrecedent: edition?.statut ?? 'prevu',
+        datePrecedente: edition?.date_paiement ?? null,
+      });
+      return;
+    }
+    await enregistre(input, false, 'prevu', null);
+  }
+
+  async function enregistre(
+    input: NouveauRevenu,
+    avecRetablir: boolean,
+    statutPrecedent: StatutMouvement,
+    datePrecedente: DateISO | null,
+  ): Promise<void> {
     setEnvoi(true);
     try {
       if (edition === null) {
@@ -114,6 +157,32 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
       }
       await rafraichit();
       onFermer();
+      if (avecRetablir) {
+        const idCible = edition?.id;
+        afficheToast({
+          type: 'info',
+          message: `Statut de « ${input.libelle} » confirmé.`,
+          action: {
+            label: 'Rétablir',
+            onClick: () => {
+              void (async () => {
+                try {
+                  if (idCible !== undefined) {
+                    await majRevenu(idCible, { statut: statutPrecedent, date_paiement: datePrecedente });
+                  }
+                  await rafraichit();
+                  afficheToast({ type: 'info', message: `Statut de « ${input.libelle} » rétabli.` });
+                } catch (err) {
+                  afficheToast({
+                    type: 'erreur',
+                    message: err instanceof Error ? err.message : 'Modification du statut impossible.',
+                  });
+                }
+              })();
+            },
+          },
+        });
+      }
     } catch (err) {
       setErreurGlobale(err instanceof Error ? err.message : 'Enregistrement impossible.');
     } finally {
@@ -298,6 +367,25 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
         dangereux
         onConfirmer={() => void surSuppression()}
       />
+
+      {/* Confirmation du passage reçu/à recevoir avec impact chiffré (moteur) */}
+      <ConfirmImpact
+        ouvert={confirmationStatut !== null}
+        onFermer={() => setConfirmationStatut(null)}
+        titre={confirmationStatut?.input.statut === 'paye' ? 'Marquer ce revenu reçu ?' : 'Repasser ce revenu en à recevoir ?'}
+        libelle={confirmationStatut?.input.libelle ?? ''}
+        montant={confirmationStatut?.input.montant ?? 0}
+        impact={confirmationStatut?.impact ?? { soldeAvant: 0, soldeApres: 0, sansImpact: true }}
+        libelleConfirmer={confirmationStatut?.input.statut === 'paye' ? 'Marquer reçu' : 'Marquer à recevoir'}
+        onConfirmer={() => {
+          const c = confirmationStatut;
+          if (c !== null) void enregistre(c.input, true, c.statutPrecedent, c.datePrecedente);
+        }}
+      >
+        <p className="text-sm text-text-muted">
+          Le changement pourra être annulé avec « Rétablir » juste après la validation.
+        </p>
+      </ConfirmImpact>
     </>
   );
 }

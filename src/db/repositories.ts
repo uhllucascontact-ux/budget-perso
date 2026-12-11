@@ -909,12 +909,16 @@ async function appliqueStatutEcheance(
   if (nature === 'revenu') {
     const e = await db.get('echeances_revenus', id);
     exige(existe(e), 'Échéance introuvable.');
+    // Idempotence : re-payer une échéance déjà payée est un no-op — la date de
+    // paiement d'origine est conservée (aucune seconde déduction possible, D4).
+    if ((e as EcheanceRevenu).statut === 'paye' && maj.statut === 'paye') return;
     await db.put('echeances_revenus', { ...(e as EcheanceRevenu), ...maj });
     return;
   }
   if (nature === 'charge') {
     const e = await db.get('echeances_charges', id);
     exige(existe(e), 'Échéance introuvable.');
+    if ((e as EcheanceCharge).statut === 'paye' && maj.statut === 'paye') return;
     await db.put('echeances_charges', { ...(e as EcheanceCharge), ...maj });
     return;
   }
@@ -923,6 +927,10 @@ async function appliqueStatutEcheance(
   const tx = db.transaction(['echeances_credits', 'credits'], 'readwrite');
   const e = await tx.objectStore('echeances_credits').get(id);
   exige(existe(e), 'Échéance introuvable.');
+  if ((e as EcheanceCredit).statut === 'paye' && maj.statut === 'paye') {
+    await tx.done;
+    return;
+  }
   await tx.objectStore('echeances_credits').put({ ...(e as EcheanceCredit), ...maj });
 
   const credit = await tx.objectStore('credits').get((e as EcheanceCredit).credit_id);
