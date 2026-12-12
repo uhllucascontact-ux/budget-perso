@@ -1,6 +1,6 @@
 {
   "name": "budgetperso",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "BudgetPerso — gestion de budget personnel locale : revenus, dépenses, charges, crédits, épargne et prévisions. Aucune donnée ne quitte votre appareil.",
   "type": "module",

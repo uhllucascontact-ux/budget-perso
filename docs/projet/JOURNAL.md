@@ -190,3 +190,14 @@
   relance ciblée). 216/216 tests (10 nouveaux : amortissement avec 1re mensualité différente
   CRD₁ = 11 780 €, durée 1, cas canonique, symétrie export/import, validation ≤ 0), typecheck 0,
   build vert — vérifiés par l'Orchestrator. Limite connue documentée (1er montant > capital dû).
+- **VERSION INCRÉMENTÉE + DATE DE BUILD** (retour utilisateur : « le numéro 0.1.0 ne change pas
+  quand on fait les mises à jour ») : cause — la version affichée lit `package.json`, jamais
+  incrémenté à chaque publication. Décision validée : date de build automatique + discipline
+  d'incrémentation de version. Implémentation : `define: { __DATE_BUILD__ }` dans vite.config.ts
+  (constante figée au build, vérifiée dans le bundle — aucune horloge à l'exécution, donc date
+  stable entre deux rechargements d'une version installée), `formateDateBuild()` en français
+  (UTC figé, repli vide si indisponible), affichage « Version installée : 0.2.0 · construite le
+  12/12/2026 » dans la section Application de Paramètres. `package.json` → 0.2.0 (marque le lot
+  de fonctionnalités 0.1.x → 0.2.0). 222/222 tests (6 nouveaux), typecheck 0, build vert —
+  vérifiés par l'Orchestrator. Comportement connu : en `npm run dev`, la date est celle du
+  démarrage du serveur de dev (sans impact production).

@@ -1,6 +1,6 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-12 (champ « 1re mensualité » des crédits)
+Mis à jour : 2026-12-12 (version incrémentée + date de build)
 
 ## Objectif
 
@@ -48,6 +48,12 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
   null → modèle canonique strictement inchangé (215,62 € / CRD₁ 11 814,38 € testés). Date du
   1er prélèvement le jour même déjà gérée (`date_debut` = 1re mensualité). 216/216 tests
   (10 nouveaux), typecheck 0, build vert. En attente de publication (push).
+- **Version incrémentée + date de build** (retour utilisateur : « le numéro 0.1.0 ne change
+  jamais ») : `package.json` passé à **0.2.0** (décision : marque le lot bouton de mise à jour +
+  fix revenus récurrents + 1re mensualité), date de build injectée par Vite à la compilation
+  (`__DATE_BUILD__`, constante figée — jamais d'horloge à l'exécution) et affichée dans
+  Paramètres (« Version installée : 0.2.0 · construite le 12/12/2026 »). 222/222 tests (6
+  nouveaux sur le formatage), typecheck 0, build vert. En attente de publication (push).
 
 ## Tâches en cours
 

@@ -25,13 +25,16 @@ import { useDonnees } from '../donnees';
 import { remplaceTout } from '../db/repositories';
 import { listeSuppressions, remplaceSuppressions } from '../db/restaurations';
 import { messageEtatMiseAJour, resoutEtatMiseAJour } from '../miseAJour';
-import { VERSION_APPLI } from '../version';
+import { DATE_BUILD, formateDateBuild, VERSION_APPLI } from '../version';
 import { exporteCSV, exporteJSONTexte, importeJSON } from '../engine/exportImport';
 import { aujourdhui } from '../engine/dates';
 import type { DonneesComplete, Suppression } from '../types';
 import { useTheme, type ModeTheme } from '../theme';
 
 const CLE_DERNIERE_SAUVEGARDE = 'budgetperso-derniere-sauvegarde';
+
+/** Date de build formatée en français (jj/mm/aaaa), vide hors build Vite. */
+const DATE_BUILD_FR = formateDateBuild(DATE_BUILD);
 
 function telechargeFichier(nom: string, contenu: string, type: string): void {
   const blob = new Blob([contenu], { type: `${type};charset=utf-8` });
@@ -314,7 +317,11 @@ export function Parametres() {
             Vérifiez qu’une nouvelle version de l’application est disponible.
           </p>
           <p className="mt-3 text-sm font-medium text-text-main">
-            Version installée : <span className="tabular text-text-muted">{VERSION_APPLI}</span>
+            Version installée :{' '}
+            <span className="tabular text-text-muted">
+              {VERSION_APPLI}
+              {DATE_BUILD_FR ? ` · construite le ${DATE_BUILD_FR}` : ''}
+            </span>
           </p>
           <div className="mt-3">
             <Button
