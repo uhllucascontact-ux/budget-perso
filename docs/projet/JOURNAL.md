@@ -167,3 +167,14 @@
   Paramètres conforme à la spec (bouton secondaire + RefreshCw, aria-busy, pleine largeur
   < 640 px). **198/198 tests** (31 nouveaux), typecheck 0, build vert — vérifiés par
   l'Orchestrator (diff relu, tests et build exécutés de façon indépendante).
+- **FIX REVENUS RÉCURRENTS INVISIBLES** (retour utilisateur : « Salaire pas forcément affiché
+  et non modifiable » dans /revenus) : cause racine — la liste Revenus filtrait sur
+  `date_debut` avec période par défaut « Ce mois » ; un revenu récurrent créé dans un mois
+  passé était hors du mois affiché (invisible et donc inatteignable), alors que le dashboard
+  et le Journal lisaient ses échéances. Fix validé par l'utilisateur (« visible chaque mois
+  actif ») : visibilité par couverture de la période (`recurrenceCouvrePeriode`), datation de
+  la ligne par l'échéance réelle de la période (préférence au mois affiché, fallback
+  `date_debut` documenté), total et groupement par jour cohérents, clic → formulaire du
+  revenu parent pré-rempli (modification s'appliquant à toutes les échéances). Dépenses non
+  concernées (modèle sans récurrence). +8 tests (206/206), typecheck 0, build vert —
+  vérifiés par l'Orchestrator. Aucun changement du moteur financier.

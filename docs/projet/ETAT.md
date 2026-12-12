@@ -1,6 +1,6 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-11 (mission « bouton de mise à jour »)
+Mis à jour : 2026-12-12 (fix revenus récurrents invisibles)
 
 ## Objectif
 
@@ -32,6 +32,14 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
   `registration.waiting`), ligne version en dur de « À propos » retirée (source unique).
   Specs `design/SPEC-MAJ-UI.md` et `specs/ANALYSE-MAJ.md`. 198/198 tests, typecheck 0,
   build vert. En attente de publication (push).
+- **Fix revenus récurrents invisibles** (retour utilisateur : « Salaire absent de /revenus,
+  non modifiable ») : la liste Revenus filtrait sur `date_debut` — un revenu récurrent créé
+  dans un mois passé était invisible (donc inatteignable), alors que ses échéances
+  apparaissaient sur le dashboard/Journal. Correction : visibilité par couverture de période
+  (`recurrenceCouvrePeriode`), datation par l'échéance réelle de la période
+  (`dateEcheancePourPeriode`, fallback documenté `date_debut`), une ligne par revenu,
+  modification ouvrant le formulaire du revenu parent. +8 tests (206/206), typecheck 0,
+  build vert. Aucun changement du moteur financier. En attente de publication (push).
 
 ## Tâches en cours
 
@@ -54,6 +62,10 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
    automatique (si les tests échouent, rien n'est publié).
 
 ## Problèmes connus
+
+- Récurrence non mensuelle (trimestrielle…) : la ligne reste visible dans chaque mois couvert
+  par la récurrence, même les mois sans échéance (datée `date_debut` faute d'échéance
+  matérialisée dans la période — comportement documenté dans `traitementListe.ts`).
 
 - Pas de synchronisation automatique entre appareils (choix assumé : données locales) —
   synchronisation manuelle par export/import depuis Paramètres.

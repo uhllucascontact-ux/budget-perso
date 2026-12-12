@@ -31,6 +31,7 @@ import type { Categorie, Depense, Revenu, StatutMouvement } from '../types';
 import {
   FILTRES_VIDES,
   LIBELLES_PERIODES,
+  construitLignesRevenus,
   filtresModifies,
   filtreEtTrie,
   groupeParJour,
@@ -79,18 +80,13 @@ export function EcranOperations({ nature }: { nature: NatureOperation }) {
   const lignes = useMemo<LigneAffichee[]>(() => {
     const moisCourant = moisDe(aujourdhui());
     if (estRevenu) {
-      const source: LigneAffichee[] = donnees.revenus.map((r) => ({
-        id: r.id,
-        libelle: r.libelle,
-        montant: r.montant,
-        categorie_id: r.categorie_id,
-        date: r.date_debut,
-        statut: r.statut,
-        est_recurrent: r.est_recurrent,
-        estRecurrent: r.est_recurrent,
-        original: r,
-      }));
-      return filtreEtTrie(source, filtres, moisCourant);
+      // Un revenu récurrent est daté d'une échéance réelle de la période et
+      // visible tant que sa récurrence la couvre (cf. traitementListe.ts).
+      return filtreEtTrie(
+        construitLignesRevenus(donnees.revenus, donnees.echeances_revenus, filtres.periode, moisCourant),
+        filtres,
+        moisCourant,
+      );
     }
     const source: LigneAffichee[] = donnees.depenses.map((d) => ({
       id: d.id,
@@ -103,7 +99,7 @@ export function EcranOperations({ nature }: { nature: NatureOperation }) {
       original: d,
     }));
     return filtreEtTrie(source, filtres, moisCourant);
-  }, [donnees.revenus, donnees.depenses, filtres, estRevenu]);
+  }, [donnees.revenus, donnees.echeances_revenus, donnees.depenses, filtres, estRevenu]);
 
   const totalAffiche = lignes.reduce((somme, l) => somme + l.montant, 0);
   const recusOuPayes = lignes.filter((l) => l.statut === 'paye').reduce((s, l) => s + l.montant, 0);
