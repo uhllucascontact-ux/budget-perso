@@ -5,6 +5,8 @@
  *  - fetch (GET, même origine) : navigation en réseau d'abord (mises à jour
  *    immédiates, repli cache puis hors ligne) ; ressources statiques en
  *    cache-first avec mise en cache à la volée (fichiers hashés inclus) ;
+ *    `version.json` (et requêtes « no-store ») JAMAIS mis en cache : la
+ *    comparaison de version doit toujours interroger le réseau ;
  *  - navigation hors ligne non cachée : repli sur l'app shell, sinon message ;
  *  - activation : purge des anciens caches + reprise des clients.
  */
@@ -87,6 +89,14 @@ self.addEventListener('fetch', (event) => {
           }),
         ),
     );
+    return;
+  }
+
+  // version.json (source de vérité des mises à jour) et requêtes « no-store » :
+  // jamais mis en cache, toujours le réseau direct. Échec réseau laissé tel
+  // quel : la page traduit l'échec du fetch en message « hors ligne »/« échec ».
+  if (url.pathname.endsWith('/version.json') || requete.cache === 'no-store') {
+    event.respondWith(fetch(requete));
     return;
   }
 

@@ -1,43 +1,54 @@
 # Analyse fonctionnelle — Bouton « Vérifier les mises à jour »
 
-Version : 1.0 — 2026-12-12 — document d'analyse (aucune modification de code).
+Version : 1.1 — 2026-12-12 — mise à jour ciblée suite à la refonte du flux (livré en v0.2.1).
+Document d'analyse (aucune modification de code).
 
-Périmètre : flux de mise à jour de l'application installée, tel qu'implémenté dans
-`src/miseAJour.ts` (résolution d'état), `src/pages/Parametres.tsx` (`verifieMiseAJour()`),
-`src/main.tsx` (enregistrement du service worker) et `public/sw.js` (service worker).
+Périmètre : flux de mise à jour de l'application, tel qu'implémenté dans
+`src/miseAJour.ts` (lecture et comparaison de version), `src/pages/Parametres.tsx`
+(`verifieMiseAJour()`), `src/version.ts` (version + date de build), `vite.config.ts`
+(génération de `version.json`) et `public/sw.js` (exclusion de `version.json` du cache).
 
 Références lues (non modifiées) : `CAHIER-DES-CHARGES.md`, `specs/MODELE-FINANCIER.md`.
 
+> **Note de relecture** : la v1.0 de ce document décrivait l'ancien mécanisme (détection par
+> service worker, `registration.update()`/`waiting`, délai 300 ms). Ce mécanisme a été **supprimé** ;
+> la présente version décrit le flux par comparaison de `version.json`.
+
 ---
 
-## 1. Rappel du comportement prévu
+## 1. Rappel du comportement prévu et mécanisme actuel
 
 > Si une nouvelle version est détectée, elle s'applique au rechargement de la page ;
 > **le rechargement n'a lieu QUE sur demande de l'utilisateur.**
 
-Le modèle financier (`MODELE-FINANCIER.md`) n'est **pas** concerné par ce flux : la mise à jour
-ne touche ni aux soldes, ni aux opérations, ni aux règles de calcul. Elle ne modifie que les
-**fichiers de l'application** (HTML/JS/CSS/icônes) servis par le réseau et mis en cache.
+Le modèle financier (`MODELE-FINANCIER.md`) n'est **pas** concerné : la mise à jour ne touche ni
+aux soldes, ni aux opérations, ni aux règles de calcul. Elle ne modifie que les **fichiers de
+l'application** servis par le réseau.
 
-### 1.1 Parcours utilisateur nominal
+### 1.1 Mécanisme (v0.2.1)
 
-1. L'utilisateur ouvre l'application installée (ancienne version, contrôlée par un service worker).
-2. Il va dans **Paramètres** et clique **« Vérifier les mises à jour »**.
-3. L'application demande au service worker de vérifier (`registration.update()`).
-4. Deux issues :
-   - **Aucune nouvelle version** → message « Vous êtes à jour. »
-   - **Nouvelle version trouvée** → message « Mise à jour trouvée », le nouveau service worker est
-     installé, et la nouvelle version s'applique **au rechargement de la page** (jamais sans
-     demande de l'utilisateur).
+- À chaque build, le plugin Vite `fichierVersion()` émet `dist/version.json` :
+  `{ "version": "<pkg.version>", "date_build": "<ISO UTC>" }`.
+- Le bouton **« Vérifier les mises à jour »** fetch `./version.json?t=<timestamp>` avec
+  `cache: 'no-store'` ; `sw.js` exclut `version.json` (et toute requête `no-store`) du cache
+  runtime → la lecture interroge toujours le réseau.
+- La version publiée est **comparée** à `VERSION_APPLI` (version du bundle installé, lue dans
+  `package.json`) : c'est une **comparaison d'égalité de chaîne**, pas une comparaison d'ordre.
+- Résultat :
+  - identique → « Vous êtes à jour. » ;
+  - différent → « Mise à jour trouvée — application au frais… » puis `window.location.reload()`
+    après ~800 ms (la navigation « réseau d'abord » du SW ramène le nouveau shell) ;
+  - lecture en échec → « hors ligne » (si `navigator.onLine === false`) ou « échec » (sinon).
 
 ### 1.2 Chaîne d'état (`src/miseAJour.ts`)
 
-| État | Déclencheur | Message rendu |
-| --- | --- | --- |
-| `a-jour` | SW disponible, pas de mise à jour | « Vous êtes à jour. » (info) |
-| `nouvelle-version` | SW disponible + mise à jour détectée | « Mise à jour trouvée — application au frais… » (succès) |
-| `hors-ligne` | échec de vérification **et** `navigator.onLine === false` | « Impossible de vérifier : vous êtes hors ligne… » (erreur) |
-| `indisponible` | SW absent **ou** échec de vérification en ligne | « Mise à jour automatique indisponible dans ce navigateur… » (erreur) |
+| État | Déclencheur | Message rendu | Accessible ? |
+| --- | --- | --- | --- |
+| `a-jour` | versions identiques | « Vous êtes à jour. » (info) | oui |
+| `nouvelle-version` | versions **différentes** (valides) | « Mise à jour trouvée — application au frais… » (succès) + rechargement | oui |
+| `hors-ligne` | lecture impossible **et** hors ligne | « … vous êtes hors ligne … » (erreur) | oui |
+| `echec` | lecture impossible **et** en ligne (réseau, HTTP, JSON, champ absent/invalide) | « Impossible de vérifier les mises à jour pour le moment… » (erreur) | oui |
+| `indisponible` | — | « Mise à jour automatique indisponible dans ce navigateur… » (erreur) | **non** (aucun chemin ne le retourne — état mort conservé) |
 
 ---
 
@@ -45,18 +56,18 @@ ne touche ni aux soldes, ni aux opérations, ni aux règles de calcul. Elle ne m
 
 | # | Cas limite | Comportement constaté (lecture du code) | Gravité |
 | --- | --- | --- | --- |
-| C1 | **Hors ligne** | `registration.update()` rejette → `echec=true` ; `navigator.onLine=false` → état `hors-ligne`. Aucun rechargement. | Faible (comportement correct) |
-| C2 | **Contexte non sécurisé (http:// non-localhost)** | `navigator.serviceWorker` est `undefined` → `getRegistration()` non appelé → état `indisponible`. Pas de crash. Message peu actionnable (« fermez puis rouvrez ») car la cause est structurelle. | Moyenne (message trompeur) |
-| C3 | **Navigateur sans service worker** (vieux navigateur, mode privé Safari) | Identique C2 : `indisponible`. | Faible |
-| C4 | **App non installée (simple onglet web HTTPS)** | Le service worker fonctionne aussi dans un onglet non installé : le flux se comporte comme en version installée (le SW n'exige pas l'installation PWA). Si contexte non sécurisé → C2. | Aucun problème |
-| C5 | **Onglets multiples** | `skipWaiting()` + `clients.claim()` prennent le contrôle de **tous** les onglets. Seul l'onglet ayant cliqué pose un écouteur `controllerchange` → seul lui recharge. Les autres onglets gardent l'ancien JS jusqu'à leur prochaine navigation. Données partagées (IndexedDB) intactes. | Moyenne (cohérence inter-onglets implicite) |
-| C6 | **Nouvelle version déjà en attente (`registration.waiting`)** | Branche prévue (`detectee = waiting !== null`) mais **inatteignable avec le `sw.js` actuel** : `skipWaiting()` fait sortir le worker de l'état `waiting` immédiatement. `waiting` est donc toujours `null`. | Haute (détection « waiting » morte) |
-| C7 | **Échec de `registration.update()` en ligne** (serveur injoignable, DNS, portail captif) | `echec=true` + `enLigne=true` → état `indisponible`, avec le message « indisponible **dans ce navigateur** » : faux, la cause est réseau. | Moyenne (conflation des causes) |
-| C8 | **Double clic / clics répétés** | `verifEnCours` est posé mais **jamais utilisé** pour désactiver le déclencheur. Deux appels concurrents → deux `updatefound`, deux `controllerchange` (once), deux toasts ; possible double rechargement. | Moyenne |
-| C9 | **Rechargement alors qu'une saisie est en cours** | `controllerchange` → `window.location.reload()` perd les saisies **non enregistrées** d'un formulaire ouvert. Aucune donnée persistée perdue. | Faible (UX) |
-| C10 | **Première installation (aucun contrôleur préexistant)** | La détection `statechange` exige `sw.controller !== null` ; à la première visite, `controller` est `null` → la nouvelle version n'est **pas** signalée (ou « à jour »). | Faible |
-| C11 | **`navigator.onLine` peu fiable** | `onLine` reflète l'interface réseau, pas la portée réelle : un échec réseau en « ligne » est classé `indisponible` au lieu de `hors-ligne`. | Faible |
-| C12 | **Bouton non câblé (défaut d'intégration)** | `verifieMiseAJour()` et `verifEnCours` existent mais **aucun bouton du JSX ne les appelle** ; `verifEnCours` est mort. `VERSION_APPLI` est importé mais non utilisé (le « À propos » affiche « version 0.1.0 » en dur). | Haute (fonctionnalité inaccessible) |
+| C1 | **Hors ligne** | `fetch` de `version.json` rejette → `echec=true` ; `navigator.onLine=false` → `hors-ligne`. Aucun rechargement. | Faible |
+| C2 | **Contexte non sécurisé (http:// non-localhost)** | La vérification **fonctionne quand même** : le fetch de `version.json` ne dépend pas du service worker. Seul le mode hors-ligne de l'app (SW) manque. `indisponible` n'est plus déclenché. | Aucun problème |
+| C3 | **Navigateur sans service worker / app non installée** | Idem C2 : la comparaison de version n'utilise plus le SW. La vérification est désormais indépendante de l'installation PWA. | Aucun problème |
+| C4 | **Onglets multiples** | Chaque onglet est indépendant : `version.json` étant exclu du cache et le SW inchangé entre versions, un rechargement n'affecte **que l'onglet qui a cliqué** (plus de `claim()` déclenché par une mise à jour). Données partagées (IndexedDB) intactes. | Aucun problème |
+| C5 | **`version.json` absent** (404, déploiement partiel) | `reponse.ok === false` → `echec=true` → `echec` (en ligne) / `hors-ligne`. Aucun rechargement. | Faible |
+| C6 | **`version.json` illisible ou incomplet** (JSON invalide, champ `version` absent/vide, format non conforme) | `parseVersionPubliee` → `null` ou `compareVersion` → `absent`/`invalide` → `echec` (en ligne) / `hors-ligne`. Aucun rechargement. | Faible |
+| C7 | **CDN/proxy en retard** (sert un `version.json` ancien malgré `no-store` + `?t=`) | Version publiée = version installée → faux « à jour » (**faux négatif**). L'utilisateur reste sur l'ancienne version sans le savoir. | Moyenne |
+| C8 | **Version publiée inférieure (rollback)** | `compareVersion` ne fait **pas** de comparaison d'ordre : « différent » → `nouvelle-version` → toast « application au frais » + rechargement vers la version **antérieure**. | Moyenne |
+| C9 | **Déploiement désynchronisé** (`index.html` et `version.json` publiés à des instants proches) | Fenêtre où `version.json` ne correspond pas encore au nouveau shell → faux « à jour » ou rechargement prématuré. Transitoire. | Faible |
+| C10 | **Double clic / clics répétés** | Gardé : le bouton est `disabled` pendant `verifEnCours` (`chargement`). Un seul appel à la fois. | Aucun problème |
+| C11 | **Rechargement pendant une saisie en cours** | `reload()` après 800 ms perd les saisies **non enregistrées** d'un formulaire ouvert. Aucune donnée persistée perdue. | Faible (UX) |
+| C12 | **`navigator.onLine` peu fiable** | `onLine` reflète l'interface réseau, pas la portée réelle : un échec réseau en « ligne » est classé `echec`, un échec en « hors ligne » peut être classé `hors-ligne` à tort. | Faible |
 
 ---
 
@@ -65,101 +76,106 @@ ne touche ni aux soldes, ni aux opérations, ni aux règles de calcul. Elle ne m
 **Conclusion : la mise à jour ne peut pas altérer les données locales (soldes, opérations,
 échéances, épargne, corbeille).** Preuves :
 
-1. **IndexedDB est disjoint du cache du service worker.** Le `activate` de `sw.js` ne supprime
-   que des entrées **CacheStorage** (`caches.delete(cle)`). Il ne touche jamais à IndexedDB ni à
-   `localStorage`.
+1. **IndexedDB est disjoint du flux de version.** La comparaison ne lit que `version.json` ; elle
+   n'écrit nulle part. L'`activate` du SW ne supprime que des entrées **CacheStorage**.
 2. **`window.location.reload()` est un rechargement de page standard.** IndexedDB (via `idb`) et
-   `localStorage` survivent à un rechargement ; ils ne sont vidés que par une action explicite de
-   l'utilisateur (nettoyage du navigateur) ou un effacement du site.
-3. **Aucun chemin du flux n'écrit dans la base.** `verifieMiseAJour()` ne manipule que
-   `navigator.serviceWorker` et `registration` ; il n'appelle aucune fonction de `db/`.
+   `localStorage` survivent ; ils ne sont vidés que par une action explicite de l'utilisateur.
+3. **Aucun chemin du flux n'écrit dans la base.** `verifieMiseAJour()` ne manipule que `fetch` et
+   l'état React ; aucune fonction de `db/` n'est appelée.
 4. **Les soldes sont calculés, jamais stockés en dur** (décision D4 du modèle financier). Un
-   rechargement recalcule tout à l'identique : aucune incohérence possible.
-5. La seule « perte » possible est **l'état non enregistré d'un formulaire en cours de saisie**
-   (C9), qui n'est pas une donnée persistée.
+   rechargement recalcule tout à l'identique.
+5. La seule « perte » possible est **l'état non enregistré d'un formulaire en cours** (C11), qui
+   n'est pas une donnée persistée.
 
 ---
 
 ## 4. Idempotence et réversibilité du point de vue utilisateur
 
-- **Idempotence** : chaque clic refait un `update()` indépendant. Sans changement sur le serveur,
-  `update()` ne déclenche rien → « Vous êtes à jour. » Répéter l'action ne corrompt rien.
+- **Idempotence** : chaque clic refait un `fetch` indépendant de `version.json`. À version
+  identique, rien ne change → « Vous êtes à jour. » Répéter l'action ne corrompt rien.
 - **Réversibilité** : la mise à jour n'écrit jamais dans les données. Le pire scénario est « rien
   ne se passe » ou « la page recharge », jamais « les données ont bougé ». Si la vérification
-  échoue, l'utilisateur peut réessayer plus tard ; l'état précédent est intégralement conservé.
-- **« Et si ça ne marche pas ? »** : trois issues de repli existent déjà ou sont récupérables :
-  - Rechargement manuel (F5) : avec la stratégie « réseau d'abord » du SW, un simple rechargement
-    sert la dernière version, même si le rechargement automatique a échoué (course, cf. R1).
-  - Le message `indisponible` invite à « fermer complètement puis rouvrir ».
-  - Si le nouveau SW est déjà actif (grâce à `skipWaiting`), la prochaine navigation sert la
-    nouvelle version sans action supplémentaire.
+  échoue, l'utilisateur peut réessayer ; l'état précédent est intégralement conservé.
+- **« Et si ça ne marche pas ? »** :
+  - Échec de lecture → message `echec`/`hors-ligne` et un **réessai** est possible immédiatement.
+  - Rechargement manuel (F5) : la navigation « réseau d'abord » du SW sert la dernière version.
+  - Le paramètre anti-cache `?t=` garantit qu'un réessai interroge bien le réseau (hors cache CDN).
 
 ---
 
 ## 5. Risques identifiés (avec gravité)
 
+Risques de la v1.0 — statut après refonte :
+
+| Ancien risque | Statut | Explication |
+| --- | --- | --- |
+| R1 — course `controllerchange` → rechargement non déterministe | **Résolu** | La détection n'utilise plus le SW ; le rechargement est explicite (`setTimeout(800)`). |
+| R2 — `skipWaiting()` incompatible avec « rechargement sur demande » | **Résolu** | Le SW est identique entre versions ; la détection n'en dépend plus. (`skipWaiting` demeure dans `sw.js`, sans effet sur ce flux.) |
+| R3 — conflation hors-ligne / indisponible / serveur injoignable | **Amélioré** | État `echec` distinct pour l'échec en ligne. Mais `indisponible` est devenu **mort** et la distinction `echec`/`hors-ligne` repose toujours sur `navigator.onLine` (R8). |
+| R4 — déclencheur non gardé contre le double clic | **Résolu** | Bouton `disabled` pendant `verifEnCours`. |
+| R5 — fonctionnalité non câblée | **Résolu** | Bouton présent dans la carte « Application ». |
+| R6 — version non affichée | **Résolu** | « Version installée : {VERSION_APPLI} · construite le {date} ». |
+| R7 — première installation signalée de façon ambiguë | **Obsolète** | Plus de détection par SW. |
+| R8 — `navigator.onLine` peu fiable | **Toujours valable** | C12. |
+
+Nouveaux risques introduits par le flux `version.json` :
+
 | # | Risque | Gravité | Explication |
 | --- | --- | --- | --- |
-| R1 | **Course `controllerchange` → rechargement non déterministe** | **Haute** | `sw.js` fait `skipWaiting()` + `clients.claim()` : la nouvelle version s'active quasi immédiatement et `controllerchange` se déclenche **avant** que le code ne pose son écouteur (il est posé après `await update()` + `setTimeout(300)`). Résultat : le rechargement automatique est aléatoire ; l'utilisateur peut voir « Mise à jour trouvée » tout en restant sur l'ancienne UI. |
-| R2 | **`skipWaiting()` incompatible avec « rechargement QUE sur demande »** | **Haute** | `skipWaiting()` force l'activation sans attendre l'utilisateur, et le navigateur vérifie aussi les mises à jour de lui-même (à chaque navigation / périodiquement). La mise à jour s'applique donc **aussi sans clic**, contredisant l'exigence. Il rend en outre `registration.waiting` mort (C6). |
-| R3 | **Conflation « hors-ligne » / « indisponible » / « serveur injoignable »** | Moyenne | `echec` + `enLigne=true` → `indisponible` avec un message « indisponible dans ce navigateur », faux quand la cause est un serveur injoignable (C7). L'utilisateur est induit en erreur. |
-| R4 | **Déclencheur non gardé contre le double clic** | Moyenne | `verifEnCours` inutilisé ; risque de listeners/toasts/rechargements dupliqués (C8). |
-| R5 | **Fonctionnalité non câblée à l'interface** | **Haute** | Aucun bouton n'appelle `verifieMiseAJour()` ; la fonctionnalité n'est pas accessible dans l'état actuel du code (C12). |
-| R6 | **Version non affichée** | Faible | L'utilisateur ne peut pas vérifier sa version courante ni la comparer à la nouvelle (C12). |
-| R7 | **Première installation signalée de façon ambiguë** | Faible | La condition `sw.controller !== null` (C10) fait qu'une toute première installation n'est pas signalée comme « nouvelle version ». |
-| R8 | **`navigator.onLine` peu fiable** | Faible | Classification hors-ligne/indisponible approximative (C11). |
+| R9 | **Comparaison non directionnelle** | Moyenne | `different` ⇒ « nouvelle-version » même si la version publiée est **plus ancienne** (rollback, C8). Message « application au frais » trompeur et rechargement vers une version antérieure. |
+| R10 | **CDN/proxy en retard** | Moyenne | `no-store` + `?t=` contournent le cache navigateur/SW mais pas forcément un cache CDN : faux « à jour » (C7). |
+| R11 | **Fenêtre de déploiement** | Faible | `index.html` et `version.json` publiés à des instants proches → faux « à jour » ou rechargement prématuré (C9). Transitoire. |
+| R12 | **Rechargement pendant une saisie en cours** | Faible | `reload()` après 800 ms perd les saisies non enregistrées (C11). Pas de perte de données persistées. |
 
 ---
 
 ## 6. Scénarios de test fonctionnels
 
-Chaque scénario : **Donnée** (état initial) / **Action** / **Résultat attendu**.
-Tous sont exécutables sans ambiguïté ; chaque état de `src/miseAJour.ts` est couvert.
+Chaque scénario : **Donnée** / **Action** / **Résultat attendu**.
+Couverture : `a-jour` (S1), `nouvelle-version` (S2, S7), `hors-ligne` (S3, S5, S6),
+`echec` (S4, S5, S6). `indisponible` n'est **plus retourné** par aucun chemin : aucun scénario
+exécutable ne le déclenche (état mort — voir note §1.2).
 
 | # | Donnée | Action | Résultat attendu |
 | --- | --- | --- | --- |
-| S1 | App installée, SW enregistré et contrôlant, **aucune** nouvelle version déployée. État `a-jour`. | Cliquer « Vérifier les mises à jour ». | Toast info « Vous êtes à jour. ». **Aucun** rechargement. Données (soldes, opérations) inchangées. |
-| S2 | **Ancienne version installée** (SW contrôlant), **nouvelle version déployée** sur le serveur. État `nouvelle-version` (cas utilisateur réel). | Cliquer « Vérifier les mises à jour ». | Toast « Mise à jour trouvée ». Le nouveau SW est installé ; la nouvelle version s'applique **au rechargement** demandé/effectif. **Après rechargement : mêmes soldes et opérations** (aucune perte). |
-| S3 | App installée, SW enregistré, **navigateur hors ligne** (`navigator.onLine=false`). État `hors-ligne`. | Cliquer « Vérifier les mises à jour ». | Toast erreur « … vous êtes hors ligne … ». Pas de rechargement. Données intactes. |
-| S4 | App ouverte en **http:// non-localhost** (pas de `navigator.serviceWorker`). État `indisponible` (SW absent). | Cliquer « Vérifier les mises à jour ». | Toast erreur « Mise à jour automatique indisponible dans ce navigateur… ». Pas de rechargement ni d'erreur JS. Données intactes. |
-| S5 | App installée, SW enregistré, **en ligne** mais `registration.update()` rejette (serveur injoignable). État `indisponible` (échec en ligne). | Cliquer « Vérifier les mises à jour ». | Toast erreur `indisponible` (message actuellement trompeur — cf. R3). Pas de rechargement. Données intactes. |
-| S6 | Nouvelle version **déjà en attente** (`registration.waiting` non nul — cas théorique hors `skipWaiting`). État `nouvelle-version`. | Cliquer « Vérifier les mises à jour ». | Détection **immédiate** via `waiting !== null` → « Mise à jour trouvée » sans nouvel `update()`. (Avec le `sw.js` actuel, ce chemin est mort : `waiting` est toujours `null`, cf. C6.) |
-| S7 | App installée, en ligne, aucune nouvelle version. État `a-jour`. | **Double-cliquer** rapidement « Vérifier les mises à jour ». | **Un seul** toast et **aucun** rechargement en double (idempotence). Nécessite la désactivation du bouton pendant `verifEnCours` (R4) ; sans garde-fou, deux toasts/listeners apparaissent. |
-| S8 | **Deux onglets ouverts** sur la même app (ancienne version) ; nouvelle version déployée. | Cliquer « Vérifier » dans **un seul** onglet. | L'onglet actif peut recharger sur la nouvelle version ; l'autre onglet reste sur l'ancienne UI jusqu'à sa prochaine navigation. Données partagées (IndexedDB) intactes et cohérentes. |
-| S9 | App **non installée** (simple onglet HTTPS), SW enregistré. État selon version. | Cliquer « Vérifier les mises à jour ». | Comportement **identique** au cas installé (le SW fonctionne sans installation PWA). Si contexte non sécurisé → S4 (`indisponible`). |
-| S10 | Données réelles présentes (soldes, opérations, échéances, épargne). Nouvelle version déployée. | Déclencher la mise à jour **avec rechargement**. | **Après rechargement : IndexedDB inchangée** — mêmes soldes/opérations/échéances/épargne (vérifiable par export JSON avant/après identique). Seule la version de l'app change. (Garde l'exigence « aucune perte de données ».) |
-| S11 | **Première visite**, SW en cours d'installation, `navigator.serviceWorker.controller === null`. | Cliquer « Vérifier les mises à jour ». | État `a-jour` (ou « à jour ») : la condition `controller !== null` empêche de signaler cette première installation comme « nouvelle version ». Aucun rechargement. |
-| S12 | Échec réseau **ponctuel** (`update()` rejette), puis rétablissement. État `hors-ligne`/`indisponible` puis `a-jour`/`nouvelle-version`. | Cliquer (échec → toast erreur), se reconnecter, **cliquer à nouveau**. | La seconde tentative aboutit correctement. Aucune donnée altérée entre les deux tentatives (réversibilité). |
+| S1 | App installée (v0.2.1), `version.json` publié à **0.2.1** (identique). État `a-jour`. | Cliquer « Vérifier les mises à jour ». | Toast info « Vous êtes à jour. ». **Aucun** rechargement. Données inchangées. |
+| S2 | **Ancienne version installée** (v0.2.0), `version.json` publié à **0.2.1**. État `nouvelle-version` (cas utilisateur réel). | Cliquer « Vérifier les mises à jour ». | Toast « Mise à jour trouvée — application au frais… », puis **rechargement après ~800 ms** ; le nouveau shell s'affiche. **Après rechargement : mêmes soldes et opérations.** |
+| S3 | En ligne coupée (`navigator.onLine=false`) ; `fetch` de `version.json` échoue. État `hors-ligne`. | Cliquer « Vérifier les mises à jour ». | Toast erreur « … vous êtes hors ligne … ». Pas de rechargement. Données intactes. |
+| S4 | En ligne, mais `fetch` de `version.json` échoue (serveur injoignable). État `echec`. | Cliquer « Vérifier les mises à jour ». | Toast erreur « Impossible de vérifier les mises à jour pour le moment… ». Pas de rechargement. Données intactes. |
+| S5 | `version.json` **absent** (404 — déploiement partiel). | Cliquer « Vérifier les mises à jour ». | En ligne : `echec` ; hors ligne : `hors-ligne`. Pas de rechargement. |
+| S6 | `version.json` **illisible/incomplet** (JSON invalide, ou champ `version` absent, ou format non conforme ex. `"abc"`). | Cliquer « Vérifier les mises à jour ». | En ligne : `echec` ; hors ligne : `hors-ligne`. Pas de rechargement. |
+| S7 | **Rollback** : installée v0.2.1, `version.json` publié à **0.2.0**. État `nouvelle-version` (comparaison non directionnelle). | Cliquer « Vérifier les mises à jour ». | Toast « Mise à jour trouvée » + rechargement vers la version **antérieure** 0.2.0. (Comportement à questionner — R9.) |
+| S8 | **CDN en retard** : `version.json` servi par le CDN encore à 0.2.0 alors que la version installée est 0.2.1 (et que 0.2.2 vient d'être publiée). | Cliquer « Vérifier les mises à jour ». | Toast « Vous êtes à jour. » (faux négatif). Aucun rechargement. Un réessai après purge CDN détecterait 0.2.2. |
+| S9 | État `a-jour`, réseau normal. | **Double-cliquer** rapidement « Vérifier les mises à jour ». | **Un seul** appel (`chargement` désactive le bouton pendant `verifEnCours`) ; un seul toast ; aucun rechargement en double. |
+| S10 | **Deux onglets ouverts** (même app). Nouvelle version publiée. | Cliquer « Vérifier » dans **un seul** onglet. | Seul cet onglet recharge sur la nouvelle version ; l'autre onglet reste sur l'ancienne UI jusqu'à sa propre action. Données partagées intactes. |
+| S11 | Données réelles présentes (soldes, opérations, échéances, épargne). Nouvelle version publiée. | Déclencher la mise à jour **avec rechargement**. | **Après rechargement : IndexedDB inchangée** — mêmes soldes/opérations/échéances/épargne (vérifiable par export JSON avant/après identique). Seule la version change. |
+| S12 | Échec réseau **ponctuel** (`fetch` rejette), puis rétablissement. État `echec`/`hors-ligne` puis `a-jour`/`nouvelle-version`. | Cliquer (échec → toast erreur), se reconnecter, **cliquer à nouveau**. | La seconde tentative aboutit correctement. Aucune donnée altérée entre les deux tentatives (réversibilité). |
 
 ---
 
 ## 7. Recommandations de garde-fous (priorisées)
 
-1. **[R1/R2 — Haute] Supprimer ou conditionner `skipWaiting()`.** Laisser le nouveau service
-   worker atteindre `waiting`, puis ne l'activer que sur action explicite de l'utilisateur
-   (`registration.waiting.postMessage({ type: 'SKIP_WAITING' })`), avant de recharger sur
-   `controllerchange`. Ceci rend `registration.waiting` fiable (C6), empêche l'auto-activation
-   silencieuse, et aligne le comportement sur « rechargement QUE sur demande ».
-2. **[R1 — Haute] Poser l'écouteur `controllerchange` AVANT `update()`** (dès le clic), et
-   supprimer le `setTimeout(300)` arbitraire au profit d'une détection `updatefound` →
-   `statechange === 'installed'` + gestion de `waiting`.
-3. **[R5 — Haute] Câbler le bouton** : rendre `verifieMiseAJour()` atteignable depuis Paramètres
-   et utiliser `verifEnCours` pour désactiver le déclencheur pendant la vérification (R4).
-4. **[R3 — Moyenne] Distinguer les causes d'échec** : introduire un état/message propre au
-   « serveur injoignable en ligne » (ex. « Impossible de joindre le serveur de mise à jour ») à
-   côté de `hors-ligne` (vraiment hors connexion) et `indisponible` (navigateur sans SW).
-5. **[R6 — Faible] Afficher la version courante** (et idéalement la version cible) pour rassurer
-   l'utilisateur ; remplacer la valeur « 0.1.0 » en dur par `VERSION_APPLI`.
-6. **[Tests] Couvrir les fonctions pures** `resoutEtatMiseAJour` et `messageEtatMiseAJour` par des
-   tests unitaires (elles sont déjà isolées du navigateur), et prévoir un harnais hors-navigateur
-   (mock de `navigator.serviceWorker`) pour le pilote `verifieMiseAJour`.
+1. **[R9 — Moyenne] Comparer l'ordre des versions** (comparaison sémantique majeure/mineure/patch)
+   au lieu de la simple inégalité de chaîne, pour ne déclencher `nouvelle-version` que si la version
+   publiée est **strictement supérieure** ; signaler un rollback différemment (ou « à jour »).
+2. **[R10 — Moyenne] Durcir l'anti-cache côté CDN** : vérifier que la plateforme d'hébergement
+   (GitHub Pages) ne met pas `version.json` en cache d'origine (en-têtes `Cache-Control: no-store`
+   sur l'asset, ou `?t=`/empreinte déjà en place côté build).
+3. **[R3/R8 — Faible] Fiabiliser hors-ligne vs échec** : ne pas se fier uniquement à
+   `navigator.onLine` (tenter le fetch et classifier sur la nature de l'erreur) ; retirer l'état
+   mort `indisponible` (ou le réserver à un vrai cas « navigateur sans fetch »).
+4. **[Tests] Couvrir les fonctions pures** `compareVersion`, `parseVersionPubliee`,
+   `resoutEtatMiseAJour`, `messageEtatMiseAJour` (déjà isolées) : cas identique / différent /
+   absent / invalide / rollback, et `chargeVersionPubliee` avec un `fetcher` mocké (ok, 404, JSON
+   invalide, rejet réseau).
 
 ---
 
 ## 8. Notes de validation
 
-- Chaque état de `src/miseAJour.ts` est couvert : `a-jour` (S1, S7, S11), `nouvelle-version`
-  (S2, S6), `hors-ligne` (S3, S12), `indisponible` (S4, S5).
-- Le cas « aucune perte de données au rechargement » est explicitement traité (§3 et S10).
+- Chaque état **accessible** de `src/miseAJour.ts` est couvert : `a-jour` (S1, S8, S9),
+  `nouvelle-version` (S2, S7), `hors-ligne` (S3, S5, S6), `echec` (S4, S5, S6).
+  `indisponible` n'est plus atteignable (aucun chemin) : signalé §1.2 et §6.
+- Le cas « aucune perte de données au rechargement » est explicitement traité (§3 et S11).
 - Les scénarios sont exécutables sans ambiguïté (donnée/action/résultat).
 - Aucune règle du modèle financier n'est modifiée ni impactée.

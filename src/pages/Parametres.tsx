@@ -24,7 +24,7 @@ import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { remplaceTout } from '../db/repositories';
 import { listeSuppressions, remplaceSuppressions } from '../db/restaurations';
-import { messageEtatMiseAJour, resoutEtatMiseAJour } from '../miseAJour';
+import { chargeVersionPubliee, messageEtatMiseAJour, resoutEtatMiseAJour } from '../miseAJour';
 import { DATE_BUILD, formateDateBuild, VERSION_APPLI } from '../version';
 import { exporteCSV, exporteJSONTexte, importeJSON } from '../engine/exportImport';
 import { aujourdhui } from '../engine/dates';
@@ -84,71 +84,30 @@ export function Parametres() {
   const [confirmImport, setConfirmImport] = useState(false);
   const [derniereSauvegarde, setDerniereSauvegarde] = useState<string | null>(litDerniereSauvegarde);
   const [verifEnCours, setVerifEnCours] = useState(false);
-  const rechargementArmeRef = useRef(false);
 
-  /** Force la recherche d'une nouvelle version du service worker. */
+  /**
+   * Compare la version publiée (`version.json`, jamais mis en cache) à la
+   * version installée. Le clic EST la demande de l'utilisateur : si une
+   * nouvelle version est publiée, le toast informe puis la page se recharge —
+   * la navigation réseau d'abord du service worker ramène le nouveau shell.
+   */
   async function verifieMiseAJour(): Promise<void> {
     setVerifEnCours(true);
-    const annonce = (c: Parameters<typeof resoutEtatMiseAJour>[0]): void => {
-      const { type, message } = messageEtatMiseAJour(resoutEtatMiseAJour(c));
-      afficheToast({ type, message });
-    };
     try {
-      const sw = navigator.serviceWorker;
-      const registration = sw !== undefined ? await sw.getRegistration() : undefined;
-      if (registration === undefined || registration === null) {
-        annonce({ serviceWorkerDisponible: false, enLigne: navigator.onLine, miseAJourDetectee: false });
-        return;
-      }
-      // Le clic EST la demande de l'utilisateur : le rechargement est armé AVANT
-      // registration.update(), sinon un « controllerchange » survenu pendant
-      // l'await serait perdu (rechargement non déterministe). Avec skipWaiting()
-      // dans le SW, le nouveau service worker prend le contrôle dès son
-      // activation : le rechargement est la preuve que la mise à jour s'applique.
-      // Aucun controller (page non contrôlée) : rien à recharger. L'écouteur est
-      // armé une seule fois (les clics répétés ne l'empilent pas).
-      if (sw.controller !== null && !rechargementArmeRef.current) {
-        rechargementArmeRef.current = true;
-        sw.addEventListener('controllerchange', () => window.location.reload(), { once: true });
-      }
-      // Détection par updatefound + statechange : « installed » avec un
-      // controller existant = nouvelle version. Jamais registration.waiting :
-      // skipWaiting() le laisse toujours à null.
-      let detectee = false;
-      const surInstallation = (): void => {
-        const nouveau = registration.installing;
-        if (nouveau === null) return;
-        nouveau.addEventListener('statechange', () => {
-          if (nouveau.state === 'installed' && sw.controller !== null) detectee = true;
-        });
-      };
-      registration.addEventListener('updatefound', surInstallation);
-      try {
-        await registration.update();
-      } catch {
-        registration.removeEventListener('updatefound', surInstallation);
-        annonce({
-          serviceWorkerDisponible: true,
-          enLigne: navigator.onLine,
-          miseAJourDetectee: false,
-          echec: true,
-        });
-        return;
-      }
-      registration.removeEventListener('updatefound', surInstallation);
-      // Laisser un éventuel nouveau service worker atteindre « installed ».
-      await new Promise((r) => setTimeout(r, 300));
-      // Filet : installation plus lente que le délai de grâce. Jamais
-      // registration.waiting (toujours null avec skipWaiting()).
-      if (sw.controller !== null && registration.installing !== null) detectee = true;
-      annonce({ serviceWorkerDisponible: true, enLigne: navigator.onLine, miseAJourDetectee: detectee });
-    } catch {
-      annonce({
-        serviceWorkerDisponible: true,
+      const resultat = await chargeVersionPubliee((url, init) => fetch(url, init));
+      const etat = resoutEtatMiseAJour({
+        versionPubliee: resultat.versionPubliee,
+        versionInstallee: VERSION_APPLI,
         enLigne: navigator.onLine,
-        miseAJourDetectee: false,
-        echec: true,
+        echec: resultat.echec,
       });
+      const { type, message } = messageEtatMiseAJour(etat);
+      afficheToast({ type, message });
+      if (etat === 'nouvelle-version') {
+        // Laisser le toast « application au frais… » être lu : le rechargement
+        // remplace la page et emporte ses toasts.
+        window.setTimeout(() => window.location.reload(), 800);
+      }
     } finally {
       setVerifEnCours(false);
     }

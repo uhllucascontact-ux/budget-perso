@@ -201,3 +201,18 @@
   de fonctionnalités 0.1.x → 0.2.0). 222/222 tests (6 nouveaux), typecheck 0, build vert —
   vérifiés par l'Orchestrator. Comportement connu : en `npm run dev`, la date est celle du
   démarrage du serveur de dev (sans impact production).
+- **FIX DÉTECTION DE MISE À JOUR (0.2.1)** (retour utilisateur : « Vérifier la mise à jour dit
+  déjà à jour et ça ne change rien ») : cause racine — la vérification ne portait que sur le
+  fichier `sw.js` (identique à chaque publication) et non sur le contenu de l'app ; faux
+  « Vous êtes à jour » garanti dès lors que `sw.js` ne changeait pas. Décision validée :
+  comparer la version publiée à la version installée. Implémentation : plugin Vite émettant
+  `dist/version.json` ({version, date_build}) à chaque build ; `verifieMiseAJour()` réécrit
+  (fetch `./version.json?t=<ts>` + `cache:'no-store'` — jamais servi par le cache SW ni le
+  CDN, exclusion explicite dans `sw.js` préservant la navigation réseau d'abord) ;
+  comparaison → différent : toast « application au frais… » puis rechargement réel ; identique :
+  « Vous êtes à jour. » (message enfin vrai). Toute la logique SW de détection supprimée.
+  230/230 tests (8 nouveaux, `miseAJour.test.ts` réécrit : comparaison, parsing, matrice
+  18 combinaisons, fetch mocké), typecheck 0, build vert — vérifiés par l'Orchestrator
+  (version.json et exclusion contrôlés dans `dist/`). Recette réelle à faire par l'utilisateur
+  (0.2.0 → 0.2.1). Dérive de specs signalée (`design/SPEC-MAJ-UI.md`, `specs/ANALYSE-MAJ.md`
+  décrivent l'ancien flux SW) : correction demandée à leurs auteurs.

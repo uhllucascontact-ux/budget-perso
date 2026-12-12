@@ -1,6 +1,6 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-12 (version incrémentée + date de build)
+Mis à jour : 2026-12-12 (fix détection de mise à jour — 0.2.1)
 
 ## Objectif
 
@@ -54,6 +54,14 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
   (`__DATE_BUILD__`, constante figée — jamais d'horloge à l'exécution) et affichée dans
   Paramètres (« Version installée : 0.2.0 · construite le 12/12/2026 »). 222/222 tests (6
   nouveaux sur le formatage), typecheck 0, build vert. En attente de publication (push).
+- **Fix détection de mise à jour (0.2.1)** (retour utilisateur : « le bouton dit déjà à jour et
+  rien ne change ») : cause — le bouton ne détectait que les changements de `sw.js` (identique
+  à chaque publication) au lieu du contenu de l'app. Nouveau flux : `version.json` généré à
+  chaque build (plugin Vite), fetch sans cache (`no-store` + `?t=` anti-CDN), comparaison à
+  `VERSION_APPLI` → rechargement si différent, « Vous êtes à jour. » si identique. `sw.js` :
+  `version.json` et requêtes `no-store` jamais mis en cache (navigation réseau d'abord
+  préservée). 230/230 tests (8 nouveaux, `miseAJour.test.ts` réécrit), typecheck 0, build vert.
+  En attente de publication (push).
 
 ## Tâches en cours
 
@@ -61,6 +69,8 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
 
 ## Tâches en attente (améliorations optionnelles)
 
+- Afficher la date/heure de la dernière vérification de mise à jour dans Paramètres (idée issue
+  du fix 0.2.1, non décidée).
 - Recette sur appareil réel par l'utilisateur (installation PWA, usage quotidien).
 - « Dupliquer une charge » (hors périmètre initial).
 - Action « Ignorer » du Journal (abandonnée par arbitrage, pourrait revenir).
@@ -77,6 +87,9 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
 
 ## Problèmes connus
 
+- Mises à jour : GitHub Pages peut mettre en cache les fichiers jusqu'à ~10 min ; l'anti-cache
+  `?t=` contourne navigateur et CDN, mais un proxy qui ignorerait la query peut retarder la
+  détection de quelques minutes après une publication (non testable en local).
 - Crédit : un « Montant de la 1re mensualité » supérieur au capital restant dû rendrait le
   CRD négatif avant la dernière échéance (aucun garde-fou, validation `> 0` seulement) —
   non contraint par choix, à surveiller si l'utilisateur signale une saisie accidentelle.

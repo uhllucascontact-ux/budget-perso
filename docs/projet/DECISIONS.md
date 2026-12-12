@@ -64,6 +64,14 @@
 - **Ordre de production** : modèle financier (game-designer) ∥ charte UI/UX (ui-ux-designer), puis
   implémentation (senior-developer). Écriture de `specs/` et `design/` par les spécialistes ; le
   code n'est écrit qu'après validation des specs par l'Orchestrator.
+- **2026-12-12 — Détection de mise à jour : comparaison par égalité de version, la version
+  publiée est la source de vérité.** Le bouton « Vérifier les mises à jour » compare
+  `version.json` publié à la version installée ; TOUTE différence (y compris une version
+  publiée plus ancienne en cas de rollback) déclenche le rechargement vers la version en
+  production. Pas d'ordre sémantique : un rollback doit bien ramener les utilisateurs en
+  arrière, et un ordre de version complexifie inutilement (0.10.0 vs 0.9.0). L'état
+  `indisponible` de `miseAJour.ts` est conservé mais mort (aucun chemin ne le retourne) —
+  gardé pour compatibilité des messages.
 - **2026-12-12 — Vérifications post-modification : périmètre logique uniquement, pas de tests UI.**
   Arbitrage utilisateur après audit : les vérifications obligatoires sont les tests unitaires
   ciblés sur la modification (vraies fonctions de production), la suite complète de non-régression,
