@@ -45,12 +45,12 @@ function dateEffective(dateMouvement: DateISO, datePaiement: DateISO | null): Da
   return datePaiement ?? dateMouvement;
 }
 
-/** Solde réel à une date (§3.1) : mouvements payés entre `date_reference` et `date`. */
+/** Solde réel à une date (§3.1) : mouvements payés strictement après `date_reference`. */
 function soldeAu(donnees: DonneesComplete, date: DateISO): number {
   const soldeInitial = donnees.compte?.solde_initial ?? 0;
   const reference = donnees.compte?.date_reference ?? '0000-01-01';
   const dansBornes = (d: DateISO): boolean =>
-    compareDates(d, reference) >= 0 && compareDates(d, date) <= 0;
+    compareDates(d, reference) > 0 && compareDates(d, date) <= 0;
 
   const fluxAvecDates: Array<{ date: DateISO; montant: number }> = [];
   for (const r of donnees.revenus) {

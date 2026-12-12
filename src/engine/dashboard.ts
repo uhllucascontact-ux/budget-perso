@@ -95,11 +95,13 @@ export function calculeTableauDeBord(
   mois: MoisISO,
 ): ResultatTableauDeBord {
   // ---- §3.1 Solde bancaire réel ------------------------------------------
-  // Seuls les mouvements dont la date de paiement est >= date_reference sont
-  // sommés (les mouvements strictement antérieurs sont dans solde_initial).
+  // Seuls les mouvements dont la date de paiement est STRICTEMENT postérieure
+  // à date_reference sont sommés (§3.1) : les opérations datées jusqu'à la
+  // date de référence (jour inclus) sont déjà incluses dans solde_initial —
+  // « le solde affiché par la banque à cette date ».
   const soldeInitial = donnees.compte?.solde_initial ?? 0;
   const dateReference = donnees.compte?.date_reference ?? '0000-01-01';
-  const apresReference = (d: DateISO): boolean => compareDates(d, dateReference) >= 0;
+  const apresReference = (d: DateISO): boolean => compareDates(d, dateReference) > 0;
 
   const revenusPayes = donnees.revenus.filter(
     (r) => estPaye(r.statut) && apresReference(dateDePaiement(r, r.date_debut)),

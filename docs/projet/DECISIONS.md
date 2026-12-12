@@ -1,5 +1,19 @@
 # Décisions — BudgetPerso
 
+## 2026-12-12 — règle de datage du solde (retour utilisateur)
+
+- **Règle §3.1 révisée : `date_paiement > date_reference`** (strictement postérieur). Les opérations
+  datées jusqu'à la date de référence (jour inclus) sont déjà incluses dans `solde_initial`
+  (« solde affiché par la banque à cette date »). Motif : usage réel — l'utilisateur saisit son
+  solde courant qui inclut déjà les paiements récents ; l'ancienne règle `>=` re-déduisait les
+  opérations des jours ≤ date_reference enregistrées après coup (rapport utilisateur du 12/12).
+  Conséquences : exemple §3.10 re-daté en `date_reference = 2025-12-31` (valeurs S/A/D inchangées),
+  fixture `jeu310` à re-dater, tests du `>=` à inverser.
+- **Transparence UI** : quand un changement de statut ne bouge pas le solde (opération ≤ date de
+  référence), le ConfirmImpact l'annonce explicitement (« déjà incluse dans votre solde »).
+- **Date de paiement par défaut** = date de l'échéance/l'opération réelle (jamais « aujourd'hui »
+  par défaut) quand on marque payé.
+
 ## 2026-12-11 — évolution « Journal » (post-lancement)
 
 - **Journal des opérations + corbeille** : écran `/journal` listant toutes les opérations

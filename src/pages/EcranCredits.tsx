@@ -69,7 +69,7 @@ export function EcranCredits() {
     if (cible === null) return;
     setPaiement(true);
     try {
-      await marqueEcheancePayee('credit', cible.echeance.id, aujourdhui());
+      await marqueEcheancePayee('credit', cible.echeance.id, cible.echeance.date_echeance);
       await rafraichit();
       afficheToast({
         type: 'succes',

@@ -130,3 +130,19 @@
   les 4 formulaires, toast « Rétablir » partout (date d'origine conservée §6.2). Cas utilisateur
   §3.1 garanti et testé : un paiement antérieur à la date de référence n'est jamais re-déduit.
   160/160 tests, build vert. Publication + vérification CDP de fumée en parallèle.
+- **Sécurisation validée en conditions réelles (CDP 8/8)** : ConfirmImpact affiché avant toute
+  écriture (crédit, charges, dépense), annonce « après » strictement égale au KPI solde, double-clic
+  = une seule déduction, « Rétablir » restaure intégralement. Publication effectuée. Aucun défaut
+  applicatif (artefacts de script corrigés côté test).
+- **NOUVEAU RETOUR UTILISATEUR — double déduction par datage** : enregistrer une charge déjà payée
+  (datée la veille du setup) la faisait re-déduire alors que le solde saisi l'incluait déjà.
+  Décision : règle §3.1 révisée en `>` strict (les opérations ≤ date de référence sont déjà dans
+  `solde_initial`), exemple §3.10 re-daté au 31/12/2025 (valeurs inchangées), transparence UI
+  (« déjà incluse dans votre solde »), date de paiement par défaut = date réelle de l'échéance.
+  Mission senior-developer, puis publication auto.
+- **RÈGLE DE DATAGE LIVRÉE** : `>` strict appliqué (moteur + courbe prévisions), fixture re-daté
+  (valeurs du modèle inchangées : S=4365/A=4110/D=3960), ConfirmImpact affiche « Déjà incluse dans
+  votre solde de référence » quand l'impact est nul pour raison de date, date de paiement par
+  défaut = date d'échéance (plus jamais « aujourd'hui »), premier lancement clarifié. 162/162 tests
+  (dont veille + jour même jamais re-déduits — le cas utilisateur exact), build vert. Publication
+  + vérification CDP de fumée en parallèle.

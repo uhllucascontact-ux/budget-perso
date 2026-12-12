@@ -8,7 +8,7 @@
  */
 import type { DateISO, DonneesComplete, Id } from './types';
 import { calculeTableauDeBord } from './engine/dashboard';
-import { moisDe } from './engine/dates';
+import { compareDates, moisDe } from './engine/dates';
 
 export type NatureCible = 'revenu' | 'depense' | 'charge' | 'credit' | 'epargne';
 
@@ -24,6 +24,13 @@ export interface ImpactStatut {
   soldeApres: number;
   /** Vrai si le solde est inchangé (épargne D2, ou paiement hors §3.1). */
   sansImpact: boolean;
+  /**
+   * Vrai si l'opération, datée jusqu'à `dateReference` (jour inclus), est déjà
+   * incluse dans le solde de référence (§3.1) : le solde ne changera pas.
+   */
+  dejaIncluse?: boolean;
+  /** Date de référence du compte (§3.1), quand elle est connue. */
+  dateReference?: DateISO;
 }
 
 /**
@@ -71,7 +78,16 @@ export function simuleChangementStatut(
   }
 
   const soldeApres = calculeTableauDeBord(copie, mois).solde;
-  return { soldeAvant, soldeApres, sansImpact: soldeApres === soldeAvant };
+  const dateReference = donnees.compte?.date_reference;
+  const dejaIncluse =
+    versPaye && dateReference !== undefined && compareDates(datePaiement, dateReference) <= 0;
+  return {
+    soldeAvant,
+    soldeApres,
+    sansImpact: soldeApres === soldeAvant,
+    dejaIncluse,
+    dateReference,
+  };
 }
 
 /** Description minimaliste d'une opération à créer (formulaire). */
@@ -165,5 +181,14 @@ export function simuleAjout(donnees: DonneesComplete, operation: OperationSimule
   }
 
   const soldeApres = calculeTableauDeBord(copie, mois).solde;
-  return { soldeAvant, soldeApres, sansImpact: soldeApres === soldeAvant };
+  const dateReference = donnees.compte?.date_reference;
+  const dejaIncluse =
+    operation.versPaye && dateReference !== undefined && compareDates(operation.datePaiement, dateReference) <= 0;
+  return {
+    soldeAvant,
+    soldeApres,
+    sansImpact: soldeApres === soldeAvant,
+    dejaIncluse,
+    dateReference,
+  };
 }

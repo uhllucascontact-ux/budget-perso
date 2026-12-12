@@ -951,14 +951,33 @@ async function appliqueStatutEcheance(
   await tx.done;
 }
 
-/** §2.5 — marquer une échéance payée : aucun mouvement n'est créé en plus. */
+/** §2.5 — marquer une échéance payée : aucun mouvement n'est créé en plus.
+ * Date de paiement par défaut : la date de l'échéance elle-même (jamais
+ * « aujourd'hui ») ; l'appelant peut toujours fournir une autre date. */
 export async function marqueEcheancePayee(
   nature: NatureEcheance,
   id: Id,
-  datePaiement: DateISO = aujourdhui(),
+  datePaiement?: DateISO,
 ): Promise<void> {
-  verifieDate(datePaiement, 'Date de paiement');
-  await appliqueStatutEcheance(nature, id, { statut: 'paye', date_paiement: datePaiement });
+  let date = datePaiement;
+  if (date === undefined) {
+    date = await dateDeLEcheance(nature, id);
+  }
+  verifieDate(date, 'Date de paiement');
+  await appliqueStatutEcheance(nature, id, { statut: 'paye', date_paiement: date });
+}
+
+/** Date de l'échéance (utile au défaut de `marqueEcheancePayee`). */
+async function dateDeLEcheance(nature: NatureEcheance, id: Id): Promise<DateISO> {
+  const db = await ouvreBase();
+  const e =
+    nature === 'revenu'
+      ? await db.get('echeances_revenus', id)
+      : nature === 'charge'
+        ? await db.get('echeances_charges', id)
+        : await db.get('echeances_credits', id);
+  exige(existe(e), 'Échéance introuvable.');
+  return (e as { date_echeance: DateISO }).date_echeance;
 }
 
 /** §6.3 — supprimer un paiement = repasser l'échéance à `en_attente`. */

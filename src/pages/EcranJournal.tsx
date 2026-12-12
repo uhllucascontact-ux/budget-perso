@@ -216,7 +216,8 @@ export function EcranJournal() {
     const { ligne: l, versPaye } = cible;
     const dateOriginale = l.date_paiement ?? l.date;
     try {
-      await appliqueMarquage(l, versPaye, aujourdhui());
+      // Date de paiement par défaut : la date de l'opération (jamais aujourd'hui).
+      await appliqueMarquage(l, versPaye, l.date);
       await rafraichit();
       afficheToast({
         type: versPaye ? 'succes' : 'info',

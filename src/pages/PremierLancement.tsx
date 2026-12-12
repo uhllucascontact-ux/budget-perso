@@ -81,7 +81,7 @@ export function PremierLancement() {
           {erreurGlobale !== null && <BandeauErreur message={erreurGlobale} />}
 
           <MontantInput
-            label="Solde initial (€)"
+            label="Solde du compte au jour de la date de référence (€)"
             valeur={solde}
             onValeur={(v) => {
               setSolde(v);
@@ -89,7 +89,7 @@ export function PremierLancement() {
                 setErreurChamp(v === null ? 'Indiquez votre solde initial en euros (0 si votre compte est vide).' : undefined);
               }
             }}
-            aide="Le montant actuellement sur votre compte bancaire."
+            aide="Solde de votre compte à cette date — les opérations effectuées jusqu’à cette date sont déjà incluses dans ce montant."
             erreur={erreurChamp}
           />
 
@@ -97,7 +97,7 @@ export function PremierLancement() {
             label="Date de référence"
             valeur={dateReference}
             onValeur={setDateReference}
-            aide="À partir de cette date, tous les mouvements enregistrés impacteront votre solde."
+            aide="Le solde ci-dessus est celui affiché par votre banque à cette date ; seules les opérations strictement postérieures impacteront votre solde."
           />
 
           <TextInput

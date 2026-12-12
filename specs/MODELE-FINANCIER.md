@@ -399,18 +399,21 @@ Notations :
 
 ```
 S = solde_initial
-  + Σ P(revenus payés,     date_paiement >= date_reference)
-  + Σ P(echeances_revenus, date_paiement >= date_reference)
-  − Σ P(depenses payées,   date_paiement >= date_reference)
-  − Σ P(echeances_charges, date_paiement >= date_reference)
-  − Σ P(echeances_credits, date_paiement >= date_reference)
+  + Σ P(revenus payés,     date_paiement > date_reference)
+  + Σ P(echeances_revenus, date_paiement > date_reference)
+  − Σ P(depenses payées,   date_paiement > date_reference)
+  − Σ P(echeances_charges, date_paiement > date_reference)
+  − Σ P(echeances_credits, date_paiement > date_reference)
 ```
 
 - **L'épargne n'apparaît pas** (D2) : elle ne déplace pas d'argent sur le compte.
-- Seuls les mouvements **à partir de `date_reference`** sont sommés (`date_paiement >=
-  date_reference`, règle tranchée le 2026-12-11 : un mouvement payé le jour même compte dans le
-  solde) : les mouvements strictement antérieurs sont déjà inclus dans `solde_initial`, qui
-  représente le solde à la veille de `date_reference`.
+- Seuls les mouvements **strictement postérieurs à `date_reference`** sont sommés
+  (`date_paiement > date_reference`, règle révisée le 2026-12-12 après usage réel : les opérations
+  effectuées **jusqu'à** la date de référence — jour même inclus — sont **déjà incluses** dans
+  `solde_initial`, qui représente le solde affiché par la banque à cette date. Un mouvement payé le
+  jour même de `date_reference` ne déplace donc jamais le solde). Conséquence : enregistrer une
+  opération déjà payée avant/courant `date_reference` ne modifie jamais S — elle apparaît dans les
+  statistiques de son mois comme opération réelle.
 - `date_paiement` est utilisée (pas `date_echeance`/`date_depense`) : un paiement tardif compte
   le jour où l'argent a réellement bougé. Pour un ponctuel `paye` sans `date_paiement`, on retient
   la date du mouvement elle-même.
@@ -492,7 +495,9 @@ l'épargne constituée. Par construction D ≤ A.
 
 ### 3.10 Exemple chiffré complet
 
-Contexte : `solde_initial = 2000 €`, `date_reference = 2026-01-01`, aujourd'hui = **2026-02-20**,
+Contexte : `solde_initial = 2000 €`, `date_reference = 2025-12-31` (le solde affiché par la banque
+au 31/12/2025 inclut déjà toute opération de cette date et des précédentes), aujourd'hui =
+**2026-02-20**,
 mois M = février 2026 (28 jours).
 
 Revenus :

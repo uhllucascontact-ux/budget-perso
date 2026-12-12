@@ -5,7 +5,7 @@
  * jamais d'une estimation. Bouton explicite + « Retour ».
  */
 import type { ReactNode } from 'react';
-import { formatMontant } from '../format';
+import { formatDateAffichee, formatMontant } from '../format';
 import type { ImpactStatut } from '../impactStatut';
 import { ConfirmDialog } from './Modal';
 
@@ -39,9 +39,14 @@ export function ConfirmImpact({
   note,
   children,
 }: ConfirmImpactProps) {
-  const annonce = impact.sansImpact
-    ? `Votre solde reste inchangé (${formatMontant(impact.soldeAvant)}).`
-    : `Votre solde passera de ${formatMontant(impact.soldeAvant)} à ${formatMontant(impact.soldeApres)}.`;
+  const annonce =
+    impact.dejaIncluse === true
+      ? `Déjà incluse dans votre solde de référence (au ${
+          impact.dateReference !== undefined ? formatDateAffichee(impact.dateReference) : '—'
+        }) — votre solde ne changera pas.`
+      : impact.sansImpact
+        ? `Votre solde reste inchangé (${formatMontant(impact.soldeAvant)}).`
+        : `Votre solde passera de ${formatMontant(impact.soldeAvant)} à ${formatMontant(impact.soldeApres)}.`;
 
   return (
     <ConfirmDialog

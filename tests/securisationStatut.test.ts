@@ -133,10 +133,65 @@ describe('règle §3.1 — paiement antérieur à la date de référence', () =>
     await marqueEcheancePayee('charge', ech.id, '2026-05-01');
     expect(await solde()).toBe(1000);
 
-    // À l'inverse, une date de paiement postérieure déduit normalement.
+    // Le jour même de la date de référence : déjà inclus dans le solde
+    // de référence (« affiché par la banque à cette date »), non déduit.
+    await annulePaiement('charge', ech.id);
+    await marqueEcheancePayee('charge', ech.id, '2026-06-01');
+    expect(await solde()).toBe(1000);
+
+    // À l'inverse, une date de paiement strictement postérieure déduit.
     await annulePaiement('charge', ech.id);
     await marqueEcheancePayee('charge', ech.id, '2026-12-05');
     expect(await solde()).toBe(700);
+  });
+});
+
+describe('date de paiement par défaut = date de l’échéance', () => {
+  it('marqueEcheancePayee sans date utilise la date de l’échéance (jamais aujourd’hui)', async () => {
+    await initialiseCompte({ solde_initial: 1000, date_reference: '2026-06-01' });
+    const { echeances } = await ajouteCharge({
+      libelle: 'Loyer',
+      montant: 300,
+      categorie_id: 'cat',
+      frequence_unite: 'mois',
+      frequence_valeur: 1,
+      date_debut: '2026-12-05',
+    });
+    const ech = echeances[0];
+    await marqueEcheancePayee('charge', ech.id);
+    const relue = (await chargeDonnees()).echeances_charges.find((e) => e.id === ech.id);
+    expect(relue?.date_paiement).toBe(ech.date_echeance);
+  });
+});
+
+describe('transparence UI : opération déjà incluse dans le solde de référence', () => {
+  it('déclenche dejaIncluse quand la date de paiement est ≤ date_reference (§3.1)', async () => {
+    await initialiseCompte({ solde_initial: 1000, date_reference: '2026-06-01' });
+    const { echeances } = await ajouteCharge({
+      libelle: 'Frais',
+      montant: 200,
+      categorie_id: 'cat',
+      frequence_unite: 'mois',
+      frequence_valeur: 1,
+      date_debut: '2026-12-05',
+    });
+    const cible = { type: 'charge' as const, estEcheance: true, idSource: echeances[0].id };
+
+    // Veille de la date de référence : déjà incluse, solde inchangé.
+    const veille = simuleChangementStatut(await chargeDonnees(), cible, true, '2026-05-31');
+    expect(veille.dejaIncluse).toBe(true);
+    expect(veille.soldeApres).toBe(veille.soldeAvant);
+
+    // Jour même : idem (« solde affiché par la banque à cette date »).
+    const jourMeme = simuleChangementStatut(await chargeDonnees(), cible, true, '2026-06-01');
+    expect(jourMeme.dejaIncluse).toBe(true);
+    expect(jourMeme.soldeApres).toBe(jourMeme.soldeAvant);
+    expect(jourMeme.dateReference).toBe('2026-06-01');
+
+    // Strictement postérieur : pas d'annonce « déjà incluse ».
+    const apres = simuleChangementStatut(await chargeDonnees(), cible, true, '2026-12-05');
+    expect(apres.dejaIncluse).toBe(false);
+    expect(apres.soldeApres).toBe(800);
   });
 });
 

@@ -116,7 +116,7 @@ export function EcranCharges() {
     const { charge, echeance, versPaye } = cible;
     try {
       if (versPaye) {
-        await marqueEcheancePayee('charge', echeance.id, aujourdhui());
+        await marqueEcheancePayee('charge', echeance.id, echeance.date_echeance);
       } else {
         await annulePaiement('charge', echeance.id);
       }
@@ -136,7 +136,7 @@ export function EcranCharges() {
                 } else {
                   // Retour à l'état précédent : le paiement est ré-appliqué à
                   // sa date d'origine (jamais « aujourd'hui », §6.2).
-                  await marqueEcheancePayee('charge', echeance.id, echeance.date_paiement ?? aujourdhui());
+                  await marqueEcheancePayee('charge', echeance.id, echeance.date_paiement ?? echeance.date_echeance);
                 }
                 await rafraichit();
                 afficheToast({ type: 'info', message: `Statut de « ${charge.libelle} » rétabli.` });

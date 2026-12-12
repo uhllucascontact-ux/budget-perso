@@ -110,7 +110,7 @@ describe('cas limites §7', () => {
     expect(tb.solde).toBe(4365);
   });
 
-  it('§3.1 : un mouvement payé le jour de date_reference est compté (règle >=)', () => {
+  it('§3.1 : un mouvement payé le jour de date_reference n’est pas compté (règle >)', () => {
     const donnees: DonneesComplete = {
       ...donneesVides(),
       compte: {
@@ -136,8 +136,16 @@ describe('cas limites §7', () => {
         },
       ],
     };
+    // Le jour de la date de référence est déjà inclus dans solde_initial.
     const tb = calculeTableauDeBord(donnees, '2026-02');
-    expect(tb.solde).toBe(70);
+    expect(tb.solde).toBe(100);
+
+    // Strictement postérieur : le mouvement compte.
+    const lendemain: DonneesComplete = {
+      ...donnees,
+      depenses: [{ ...donnees.depenses[0], date_paiement: '2026-02-02' }],
+    };
+    expect(calculeTableauDeBord(lendemain, '2026-02').solde).toBe(70);
   });
 
   it('§0.2 : le prévu n’impacte jamais le solde', () => {

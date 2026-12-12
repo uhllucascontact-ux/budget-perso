@@ -13,7 +13,7 @@ export function fabriqueJeu310(): DonneesComplete {
       id: 'compte-1',
       nom: 'Compte principal',
       solde_initial: 2000,
-      date_reference: '2026-01-01',
+      date_reference: '2025-12-31',
       monnaie: 'EUR',
       seuil_journee_charge: null,
       created_at: '2026-01-01T00:00:00.000Z',

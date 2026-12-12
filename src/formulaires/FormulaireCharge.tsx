@@ -102,7 +102,7 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
     setDescription(edition?.note ?? '');
     const echMois = edition === null ? undefined : echeanceDuMois(edition.id);
     setPayeeCeMois(echMois?.statut === 'paye');
-    setDatePaiementMois(echMois?.date_paiement ?? aujourdhui());
+    setDatePaiementMois(echMois?.date_paiement ?? echMois?.date_echeance ?? aujourdhui());
     setErreurs({});
     setErreurGlobale(null);
     setEnvoi(false);
@@ -112,10 +112,12 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
   async function appliqueStatutMois(echeance: EcheanceCharge | undefined): Promise<void> {
     if (echeance === undefined) return;
     if (payeeCeMois) {
+      // Date de paiement par défaut : la date de l'échéance du mois (jamais
+      // « aujourd'hui »), sauf choix explicite de l'utilisateur.
       await marqueEcheancePayee(
         'charge',
         echeance.id,
-        datePaiementMois === '' || !estDateValide(datePaiementMois) ? aujourdhui() : datePaiementMois,
+        datePaiementMois === '' || !estDateValide(datePaiementMois) ? echeance.date_echeance : datePaiementMois,
       );
     } else if (echeance.statut === 'paye') {
       await annulePaiement('charge', echeance.id);
@@ -150,7 +152,10 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
     const changementStatut =
       edition === null ? payeeCeMois : payeeCeMois !== (echPrecedente?.statut === 'paye');
     if (changementStatut) {
-      const datePaiement = datePaiementMois === '' || !estDateValide(datePaiementMois) ? aujourdhui() : datePaiementMois;
+      const datePaiement =
+        datePaiementMois === '' || !estDateValide(datePaiementMois)
+          ? echPrecedente?.date_echeance ?? dateDebut ?? aujourdhui()
+          : datePaiementMois;
       const impact =
         edition === null || echPrecedente === undefined
           ? simuleAjout(donnees, {
@@ -208,7 +213,7 @@ export function FormulaireCharge({ ouvert, edition, onFermer }: FormulaireCharge
               void (async () => {
                 try {
                   if (statutPrecedentEch === 'paye') {
-                    await marqueEcheancePayee('charge', idEcheance, datePrecedente ?? aujourdhui());
+                    await marqueEcheancePayee('charge', idEcheance, datePrecedente ?? echeance.date_echeance);
                   } else {
                     await annulePaiement('charge', idEcheance);
                   }
