@@ -146,3 +146,10 @@
   défaut = date d'échéance (plus jamais « aujourd'hui »), premier lancement clarifié. 162/162 tests
   (dont veille + jour même jamais re-déduits — le cas utilisateur exact), build vert. Publication
   + vérification CDP de fumée en parallèle.
+- **Fumée CDP : défaut résiduel trouvé et corrigé** — les formulaires dépense/revenu initialisaient
+  la date de paiement à « aujourd'hui » au lieu de la date de l'opération (faux « Déjà incluse »
+  sur opération future). Fix : `src/formulaires/datation.ts` (défaut = date de l'opération,
+  resynchronisation, saisie explicite prioritaire §3.1) + 5 tests. **Fumée 8/8** : « Déjà incluse »
+  (charge/dépense ≤ date_reference, solde strictement inchangé), « passera de X à Y » cohérent
+  KPI pour opération postérieure, `date_paiement` en base = date d'échéance. 167/167 tests, build
+  vert. Publication finale.

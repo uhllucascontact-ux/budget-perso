@@ -29,6 +29,7 @@ import { simuleAjout, simuleChangementStatut, type ImpactStatut } from '../impac
 import type { NouveauRevenu } from '../db/repositories';
 import type { DateISO, Id, Revenu, StatutMouvement } from '../types';
 import { aDesErreurs, estDateValide, valideSaisie, type ErreursSaisie } from './validation';
+import { datePaiementParDefaut, datePaiementSoumise, resynchroniseDatePaiement } from './datation';
 
 export interface FormulaireRevenuProps {
   ouvert: boolean;
@@ -49,6 +50,7 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
   const [dateFin, setDateFin] = useState<DateISO | ''>('');
   const [statut, setStatut] = useState<StatutMouvement>('prevu');
   const [datePaiement, setDatePaiement] = useState<DateISO | ''>(aujourdhui());
+  const [datePaiementTouchee, setDatePaiementTouchee] = useState(false);
   const [description, setDescription] = useState('');
 
   const [erreurs, setErreurs] = useState<ErreursSaisie>({});
@@ -76,13 +78,26 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
     });
     setDateFin(edition?.date_fin ?? '');
     setStatut(edition?.statut ?? 'prevu');
-    setDatePaiement(edition?.date_paiement ?? aujourdhui());
+    setDatePaiement(datePaiementParDefaut(edition?.date_debut ?? aujourdhui(), edition?.date_paiement));
+    setDatePaiementTouchee(edition?.date_paiement != null);
     setDescription(edition?.note ?? '');
     setErreurs({});
     setErreurGlobale(null);
     setEnvoi(false);
     setConfirmSuppression(false);
   }, [ouvert, edition]);
+
+  // La date de paiement suit la date de l'opération tant que l'utilisateur
+  // n'a pas saisi explicitement la sienne (paiement tardif réel, §3.1).
+  useEffect(() => {
+    setDatePaiement((actuelle) =>
+      resynchroniseDatePaiement({
+        dateOperation: dateDebut === '' ? aujourdhui() : dateDebut,
+        datePaiement: actuelle,
+        touchee: datePaiementTouchee,
+      }),
+    );
+  }, [dateDebut, datePaiementTouchee]);
 
   async function surSoumission(): Promise<void> {
     setErreurGlobale(null);
@@ -106,7 +121,7 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
       date_debut: dateDebut,
       date_fin: recurrent && dateFin !== '' ? dateFin : null,
       statut,
-      date_paiement: statut === 'paye' ? (datePaiement === '' ? dateDebut : datePaiement) : null,
+      date_paiement: statut === 'paye' ? datePaiementSoumise(datePaiement, dateDebut) : null,
       est_exceptionnel: edition?.est_exceptionnel ?? false,
       note: description.trim() === '' ? null : description.trim(),
     };
@@ -340,7 +355,10 @@ export function FormulaireRevenu({ ouvert, edition, onFermer }: FormulaireRevenu
             <DateInput
               label="Date de paiement"
               valeur={datePaiement}
-              onValeur={setDatePaiement}
+              onValeur={(v) => {
+                setDatePaiement(v);
+                setDatePaiementTouchee(true);
+              }}
               erreur={erreurs.datePaiement}
             />
           )}

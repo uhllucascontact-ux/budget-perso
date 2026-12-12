@@ -26,6 +26,7 @@ import { simuleAjout, simuleChangementStatut, type ImpactStatut } from '../impac
 import type { NouvelleDepense } from '../db/repositories';
 import type { DateISO, Depense, Id, StatutMouvement } from '../types';
 import { aDesErreurs, estDateValide, valideSaisie, type ErreursSaisie } from './validation';
+import { datePaiementParDefaut, datePaiementSoumise, resynchroniseDatePaiement } from './datation';
 
 export interface FormulaireDepenseProps {
   ouvert: boolean;
@@ -43,6 +44,7 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
   const [categorieId, setCategorieId] = useState<Id>('');
   const [statut, setStatut] = useState<StatutMouvement>('prevu');
   const [datePaiement, setDatePaiement] = useState<DateISO | ''>(aujourdhui());
+  const [datePaiementTouchee, setDatePaiementTouchee] = useState(false);
   const [note, setNote] = useState('');
 
   const [erreurs, setErreurs] = useState<ErreursSaisie>({});
@@ -63,13 +65,26 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
     setDateDepense(edition?.date_depense ?? aujourdhui());
     setCategorieId(edition?.categorie_id ?? '');
     setStatut(edition?.statut ?? 'prevu');
-    setDatePaiement(edition?.date_paiement ?? aujourdhui());
+    setDatePaiement(datePaiementParDefaut(edition?.date_depense ?? aujourdhui(), edition?.date_paiement));
+    setDatePaiementTouchee(edition?.date_paiement != null);
     setNote(edition?.note ?? '');
     setErreurs({});
     setErreurGlobale(null);
     setEnvoi(false);
     setConfirmSuppression(false);
   }, [ouvert, edition]);
+
+  // La date de paiement suit la date de l'opération tant que l'utilisateur
+  // n'a pas saisi explicitement la sienne (paiement tardif réel, §3.1).
+  useEffect(() => {
+    setDatePaiement((actuelle) =>
+      resynchroniseDatePaiement({
+        dateOperation: dateDepense === '' ? aujourdhui() : dateDepense,
+        datePaiement: actuelle,
+        touchee: datePaiementTouchee,
+      }),
+    );
+  }, [dateDepense, datePaiementTouchee]);
 
   async function surSoumission(): Promise<void> {
     setErreurGlobale(null);
@@ -86,7 +101,7 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
       categorie_id: categorieId,
       date_depense: dateDepense,
       statut,
-      date_paiement: statut === 'paye' ? (datePaiement === '' ? dateDepense : datePaiement) : null,
+      date_paiement: statut === 'paye' ? datePaiementSoumise(datePaiement, dateDepense) : null,
       note: note.trim() === '' ? null : note.trim(),
     };
 
@@ -292,7 +307,10 @@ export function FormulaireDepense({ ouvert, edition, onFermer }: FormulaireDepen
             <DateInput
               label="Date de paiement"
               valeur={datePaiement}
-              onValeur={setDatePaiement}
+              onValeur={(v) => {
+                setDatePaiement(v);
+                setDatePaiementTouchee(true);
+              }}
               erreur={erreurs.datePaiement}
             />
           )}
