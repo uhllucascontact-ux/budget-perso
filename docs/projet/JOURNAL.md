@@ -153,3 +153,17 @@
   (charge/dépense ≤ date_reference, solde strictement inchangé), « passera de X à Y » cohérent
   KPI pour opération postérieure, `date_paiement` en base = date d'échéance. 167/167 tests, build
   vert. Publication finale.
+- **REPRISE DE SESSION INTERROMPUE — mission « bouton de mise à jour »** : la session précédente
+  avait buggué en laissant `src/miseAJour.ts`, `src/version.ts` et `verifieMiseAJour()` écrits
+  mais non branchés (aucun bouton, aucun test, rien de commité). Équipe lancée en parallèle :
+  spec UI (`design/SPEC-MAJ-UI.md`), analyse fonctionnelle (`specs/ANALYSE-MAJ.md` : 12 cas
+  limites, 12 scénarios, preuve d'absence de perte de données au rechargement), implémentation.
+  Décisions Orchestrator : le clic EST la demande de rechargement (pas de second clic) ;
+  source unique de vérité pour la version (ligne « 0.1.0 » en dur retirée de « À propos ») ;
+  correction du message d'échec en ligne (« indisponible » réservé à l'absence de service
+  worker). Correctifs techniques imposés au SW : écouteur `controllerchange` armé AVANT
+  `registration.update()` (rechargement déterministe), détection par `updatefound` (jamais
+  `registration.waiting`, toujours nul avec `skipWaiting()`). Section « Application » dans
+  Paramètres conforme à la spec (bouton secondaire + RefreshCw, aria-busy, pleine largeur
+  < 640 px). **198/198 tests** (31 nouveaux), typecheck 0, build vert — vérifiés par
+  l'Orchestrator (diff relu, tests et build exécutés de façon indépendante).

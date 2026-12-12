@@ -9,7 +9,9 @@ import {
   FileSpreadsheet,
   Info,
   Palette,
+  RefreshCw,
   ShieldCheck,
+  Smartphone,
   Upload,
 } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -22,6 +24,8 @@ import { useToast } from '../components/Toasts';
 import { useDonnees } from '../donnees';
 import { remplaceTout } from '../db/repositories';
 import { listeSuppressions, remplaceSuppressions } from '../db/restaurations';
+import { messageEtatMiseAJour, resoutEtatMiseAJour } from '../miseAJour';
+import { VERSION_APPLI } from '../version';
 import { exporteCSV, exporteJSONTexte, importeJSON } from '../engine/exportImport';
 import { aujourdhui } from '../engine/dates';
 import type { DonneesComplete, Suppression } from '../types';
@@ -76,6 +80,76 @@ export function Parametres() {
   const [nomFichierImport, setNomFichierImport] = useState('');
   const [confirmImport, setConfirmImport] = useState(false);
   const [derniereSauvegarde, setDerniereSauvegarde] = useState<string | null>(litDerniereSauvegarde);
+  const [verifEnCours, setVerifEnCours] = useState(false);
+  const rechargementArmeRef = useRef(false);
+
+  /** Force la recherche d'une nouvelle version du service worker. */
+  async function verifieMiseAJour(): Promise<void> {
+    setVerifEnCours(true);
+    const annonce = (c: Parameters<typeof resoutEtatMiseAJour>[0]): void => {
+      const { type, message } = messageEtatMiseAJour(resoutEtatMiseAJour(c));
+      afficheToast({ type, message });
+    };
+    try {
+      const sw = navigator.serviceWorker;
+      const registration = sw !== undefined ? await sw.getRegistration() : undefined;
+      if (registration === undefined || registration === null) {
+        annonce({ serviceWorkerDisponible: false, enLigne: navigator.onLine, miseAJourDetectee: false });
+        return;
+      }
+      // Le clic EST la demande de l'utilisateur : le rechargement est armé AVANT
+      // registration.update(), sinon un « controllerchange » survenu pendant
+      // l'await serait perdu (rechargement non déterministe). Avec skipWaiting()
+      // dans le SW, le nouveau service worker prend le contrôle dès son
+      // activation : le rechargement est la preuve que la mise à jour s'applique.
+      // Aucun controller (page non contrôlée) : rien à recharger. L'écouteur est
+      // armé une seule fois (les clics répétés ne l'empilent pas).
+      if (sw.controller !== null && !rechargementArmeRef.current) {
+        rechargementArmeRef.current = true;
+        sw.addEventListener('controllerchange', () => window.location.reload(), { once: true });
+      }
+      // Détection par updatefound + statechange : « installed » avec un
+      // controller existant = nouvelle version. Jamais registration.waiting :
+      // skipWaiting() le laisse toujours à null.
+      let detectee = false;
+      const surInstallation = (): void => {
+        const nouveau = registration.installing;
+        if (nouveau === null) return;
+        nouveau.addEventListener('statechange', () => {
+          if (nouveau.state === 'installed' && sw.controller !== null) detectee = true;
+        });
+      };
+      registration.addEventListener('updatefound', surInstallation);
+      try {
+        await registration.update();
+      } catch {
+        registration.removeEventListener('updatefound', surInstallation);
+        annonce({
+          serviceWorkerDisponible: true,
+          enLigne: navigator.onLine,
+          miseAJourDetectee: false,
+          echec: true,
+        });
+        return;
+      }
+      registration.removeEventListener('updatefound', surInstallation);
+      // Laisser un éventuel nouveau service worker atteindre « installed ».
+      await new Promise((r) => setTimeout(r, 300));
+      // Filet : installation plus lente que le délai de grâce. Jamais
+      // registration.waiting (toujours null avec skipWaiting()).
+      if (sw.controller !== null && registration.installing !== null) detectee = true;
+      annonce({ serviceWorkerDisponible: true, enLigne: navigator.onLine, miseAJourDetectee: detectee });
+    } catch {
+      annonce({
+        serviceWorkerDisponible: true,
+        enLigne: navigator.onLine,
+        miseAJourDetectee: false,
+        echec: true,
+      });
+    } finally {
+      setVerifEnCours(false);
+    }
+  }
 
   function surExportJSON(): void {
     void (async () => {
@@ -230,6 +304,32 @@ export function Parametres() {
           </div>
         </Card>
 
+        {/* Application — version et vérification de mise à jour (SPEC-MAJ-UI) */}
+        <Card as="section">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-text-main">
+            <Smartphone className="size-5 text-primary-500" aria-hidden="true" />
+            Application
+          </h2>
+          <p className="mt-1 text-sm text-text-muted">
+            Vérifiez qu’une nouvelle version de l’application est disponible.
+          </p>
+          <p className="mt-3 text-sm font-medium text-text-main">
+            Version installée : <span className="tabular text-text-muted">{VERSION_APPLI}</span>
+          </p>
+          <div className="mt-3">
+            <Button
+              variante="secondaire"
+              taille="md"
+              iconeGauche={RefreshCw}
+              chargement={verifEnCours}
+              className="w-full sm:w-auto"
+              onClick={() => void verifieMiseAJour()}
+            >
+              Vérifier les mises à jour
+            </Button>
+          </div>
+        </Card>
+
         {/* À propos */}
         <Card as="section">
           <h2 className="flex items-center gap-2 text-lg font-semibold text-text-main">
@@ -237,7 +337,6 @@ export function Parametres() {
             À propos
           </h2>
           <ul className="mt-2 space-y-1 text-sm text-text-muted">
-            <li>BudgetPerso — version 0.1.0</li>
             <li>Application 100 % locale : aucune donnée n’est envoyée sur un serveur.</li>
             <li>Format de sauvegarde : JSON (restituable à l’identique) · Export CSV de consultation.</li>
           </ul>

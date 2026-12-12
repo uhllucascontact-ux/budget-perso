@@ -1,6 +1,6 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-11 (fin de projet)
+Mis à jour : 2026-12-11 (mission « bouton de mise à jour »)
 
 ## Objectif
 
@@ -25,13 +25,17 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
   dépôt `budget-perso` public, workflow GitHub Actions (build + tests + déploiement Pages),
   Pages activé (`build_type: workflow`), **premier déploiement réussi et vérifié en HTTP réel**.
 
+- **Mission « bouton de mise à jour »** (reprise d'une session interrompue) : section
+  « Application » dans Paramètres (version installée via `VERSION_APPLI`, bouton
+  « Vérifier les mises à jour »), logique `src/miseAJour.ts` (5 états dont `echec` distinct),
+  rechargement fiable (écouteur `controllerchange` armé avant `update()`, détection sans
+  `registration.waiting`), ligne version en dur de « À propos » retirée (source unique).
+  Specs `design/SPEC-MAJ-UI.md` et `specs/ANALYSE-MAJ.md`. 198/198 tests, typecheck 0,
+  build vert. En attente de publication (push).
+
 ## Tâches en cours
 
 - Aucune.
-
-## Tâches en cours
-
-- Publication de l'évolution « Journal + corbeille » (push `main` → déploiement auto).
 
 ## Tâches en attente (améliorations optionnelles)
 
