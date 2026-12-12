@@ -85,3 +85,57 @@ describe('import — moyen_paiement et note des charges (correctif UI C2)', () =
     expect(resultat.donnees).toEqual(donnees);
   });
 });
+
+describe('import — premiere_mensualite des crédits (rétrocompatibilité)', () => {
+  it('un export ancien sans le champ est importable, premiere_mensualite = null', () => {
+    const sauvegarde = exporteJSON(fabriqueJeu310());
+    // Simulation d'un export antérieur : le champ `premiere_mensualite` n'existait pas.
+    for (const c of sauvegarde.credits) {
+      delete (c as Partial<typeof c>).premiere_mensualite;
+    }
+    const resultat = importeJSON(JSON.stringify(sauvegarde));
+
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    for (const c of resultat.donnees.credits) {
+      expect(c.premiere_mensualite).toBeNull();
+    }
+  });
+
+  it('la 1re mensualité réelle survit à l’aller-retour export/import (symétrie)', () => {
+    const donnees = fabriqueJeu310();
+    donnees.credits[0].premiere_mensualite = 250;
+
+    const resultat = importeJSON(exporteJSONTexte(donnees));
+
+    expect(resultat.ok).toBe(true);
+    if (!resultat.ok) return;
+    expect(resultat.donnees.credits[0].premiere_mensualite).toBe(250);
+    // Symétrie exacte : le champ ne casse aucune table (aller-retour complet).
+    expect(resultat.donnees).toEqual(donnees);
+  });
+
+  it('un montant nul ou négatif est refusé avec un message en français', () => {
+    const sauvegarde = JSON.parse(exporteJSONTexte(fabriqueJeu310())) as ReturnType<typeof exporteJSON>;
+    (sauvegarde.credits[0] as unknown as Record<string, unknown>)['premiere_mensualite'] = 0;
+    const resultat = importeJSON(JSON.stringify(sauvegarde));
+
+    expect(resultat.ok).toBe(false);
+    if (resultat.ok) return;
+    expect(resultat.erreurs.join(' ')).toContain('strictement supérieur');
+
+    (sauvegarde.credits[0] as unknown as Record<string, unknown>)['premiere_mensualite'] = -5;
+    const resultatNegatif = importeJSON(JSON.stringify(sauvegarde));
+    expect(resultatNegatif.ok).toBe(false);
+  });
+
+  it('un type invalide est refusé avec un message en français', () => {
+    const sauvegarde = JSON.parse(exporteJSONTexte(fabriqueJeu310())) as ReturnType<typeof exporteJSON>;
+    (sauvegarde.credits[0] as unknown as Record<string, unknown>)['premiere_mensualite'] = 'abc';
+    const resultat = importeJSON(JSON.stringify(sauvegarde));
+
+    expect(resultat.ok).toBe(false);
+    if (resultat.ok) return;
+    expect(resultat.erreurs.join(' ')).toContain('nombre attendu');
+  });
+});

@@ -57,6 +57,7 @@ export function syntheseCredit(
     credit.taux_annuel,
     credit.duree_mois,
     credit.mensualite,
+    credit.premiere_mensualite ?? null,
   );
   const payees = lignes.slice(0, Math.min(nbPayees, lignes.length));
   const capitalRembourse = round2(payees.reduce((s, l) => s + l.part_capital, 0));

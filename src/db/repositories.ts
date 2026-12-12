@@ -711,6 +711,8 @@ export interface NouveauCredit {
   duree_mois: number;
   /** Défaut = mensualité calculée (§5.1). */
   mensualite?: number;
+  /** Montant réel de la 1re mensualité s'il diffère ; null/absent = mensualité normale. */
+  premiere_mensualite?: number | null;
   date_debut: DateISO;
   statut?: 'en_cours' | 'termine';
 }
@@ -723,6 +725,12 @@ function construitCredit(input: NouveauCredit, id: Id, created_at: string): Cred
     input.mensualite === undefined
       ? calculeMensualite(capital, input.taux_annuel, input.duree_mois)
       : verifieMontant(input.mensualite, 'Mensualité');
+  // 1re mensualité réelle : facultative, > 0 si renseignée (règle 2). Elle est
+  // ignorée par le moteur quand duree_mois = 1 (l'unique échéance solde le CRD).
+  const premiereMensualite =
+    input.premiere_mensualite === undefined || input.premiere_mensualite === null
+      ? null
+      : verifieMontant(input.premiere_mensualite, 'Montant de la 1re mensualité');
   return {
     id,
     libelle: verifieLibelle(input.libelle),
@@ -730,6 +738,7 @@ function construitCredit(input: NouveauCredit, id: Id, created_at: string): Cred
     taux_annuel: input.taux_annuel,
     duree_mois: input.duree_mois,
     mensualite,
+    premiere_mensualite: premiereMensualite,
     date_debut: verifieDate(input.date_debut, 'Date de début'),
     statut: input.statut ?? 'en_cours',
     created_at,

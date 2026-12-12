@@ -13,6 +13,7 @@ export interface ErreursSaisie {
   taux?: string;
   duree?: string;
   mensualite?: string;
+  premiereMensualite?: string;
   dejaEconomise?: string;
 }
 
@@ -48,4 +49,17 @@ export function valideSaisie(saisie: {
 
 export function aDesErreurs(erreurs: ErreursSaisie): boolean {
   return Object.keys(erreurs).length > 0;
+}
+
+/**
+ * Avertissement « Montant de la 1re mensualité » : avec une durée de 1 mois,
+ * l'unique échéance est aussi la dernière et solde le CRD — le montant réel
+ * de la 1re mensualité est alors ignoré par le moteur (crédits.ts).
+ */
+export function avertissementPremiereMensualite(
+  dureeMois: number,
+  premiereMensualite: number | null,
+): string | null {
+  if (premiereMensualite === null || dureeMois !== 1) return null;
+  return 'Avec une durée de 1 mois, l’unique mensualité solde le crédit : ce montant sera ignoré.';
 }

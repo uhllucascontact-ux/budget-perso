@@ -202,6 +202,7 @@ export function fabriqueJeu310(): DonneesComplete {
         taux_annuel: 0,
         duree_mois: 19,
         mensualite: 200,
+        premiere_mensualite: null,
         date_debut: '2026-01-20',
         statut: 'en_cours',
         created_at: '2026-01-01T00:00:00.000Z',

@@ -178,3 +178,15 @@
   revenu parent pré-rempli (modification s'appliquant à toutes les échéances). Dépenses non
   concernées (modèle sans récurrence). +8 tests (206/206), typecheck 0, build vert —
   vérifiés par l'Orchestrator. Aucun changement du moteur financier.
+- **CHAMP « 1RE MENSUALITÉ » DES CRÉDITS** (retour utilisateur : « le premier paiement du crédit
+  est toujours fait à la date même et souvent la valeur diffère des prochaines échéances ») :
+  date déjà gérée (`date_debut` = 1re mensualité, jour ancre) mais le moteur appliquait une
+  mensualité constante à toutes les échéances → CRD divergent du contrat réel. Décision
+  utilisateur : champ optionnel « Montant de la 1re mensualité (si différent) ». Règles
+  tranchées par l'Orchestrator : dernière échéance = solde du CRD à 0 (prioritaire, y compris
+  durée 1 où le montant est ignoré avec avertissement non bloquant — interprétation validée) ;
+  null = modèle canonique strictement inchangé ; rétrocompatibilité export/import (absent →
+  null), migration schéma v4. Implémentation en deux temps (limite d'étapes du premier passage,
+  relance ciblée). 216/216 tests (10 nouveaux : amortissement avec 1re mensualité différente
+  CRD₁ = 11 780 €, durée 1, cas canonique, symétrie export/import, validation ≤ 0), typecheck 0,
+  build vert — vérifiés par l'Orchestrator. Limite connue documentée (1er montant > capital dû).

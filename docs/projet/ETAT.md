@@ -1,6 +1,6 @@
 # État du projet — BudgetPerso
 
-Mis à jour : 2026-12-12 (fix revenus récurrents invisibles)
+Mis à jour : 2026-12-12 (champ « 1re mensualité » des crédits)
 
 ## Objectif
 
@@ -40,6 +40,14 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
   (`dateEcheancePourPeriode`, fallback documenté `date_debut`), une ligne par revenu,
   modification ouvrant le formulaire du revenu parent. +8 tests (206/206), typecheck 0,
   build vert. Aucun changement du moteur financier. En attente de publication (push).
+- **Champ « Montant de la 1re mensualité » des crédits** (retour utilisateur : le premier
+  prélèvement a lieu le jour même et son montant diffère souvent des suivants) : champ
+  optionnel `premiere_mensualite` (formulaire crédit + moteur `calculeAmortissement` +
+  migration schéma v4 + export/import rétrocompatible). Règles tranchées : la dernière échéance
+  solde toujours le CRD à 0 ; durée 1 → montant ignoré avec avertissement non bloquant ;
+  null → modèle canonique strictement inchangé (215,62 € / CRD₁ 11 814,38 € testés). Date du
+  1er prélèvement le jour même déjà gérée (`date_debut` = 1re mensualité). 216/216 tests
+  (10 nouveaux), typecheck 0, build vert. En attente de publication (push).
 
 ## Tâches en cours
 
@@ -63,6 +71,9 @@ WebApp de gestion de budget personnel (React/TS + données locales + GitHub Page
 
 ## Problèmes connus
 
+- Crédit : un « Montant de la 1re mensualité » supérieur au capital restant dû rendrait le
+  CRD négatif avant la dernière échéance (aucun garde-fou, validation `> 0` seulement) —
+  non contraint par choix, à surveiller si l'utilisateur signale une saisie accidentelle.
 - Récurrence non mensuelle (trimestrielle…) : la ligne reste visible dans chaque mois couvert
   par la récurrence, même les mois sans échéance (datée `date_debut` faute d'échéance
   matérialisée dans la période — comportement documenté dans `traitementListe.ts`).

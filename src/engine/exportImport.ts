@@ -574,6 +574,14 @@ export function importeJSON(texteJSON: string): ResultatImport {
     });
     const duree = nombre(r['duree_mois'], `credits[${i}].duree_mois`, erreurs, { min: 1, entier: true });
     const mensualite = nombre(r['mensualite'], `credits[${i}].mensualite`, erreurs, { min: 0, strict: true });
+    // Rétrocompatible : les anciens exports sans `premiere_mensualite` restent
+    // importables (null = mensualité normale).
+    const premiereMensualite = nombre(
+      r['premiere_mensualite'] ?? null,
+      `credits[${i}].premiere_mensualite`,
+      erreurs,
+      { min: 0, strict: true, nullable: true },
+    );
     const dateDebut = date(r['date_debut'], `credits[${i}].date_debut`, erreurs);
     const statut = enumere(r['statut'], ['en_cours', 'termine'] as const, `credits[${i}].statut`, erreurs);
     const taux = nombre(r['taux_annuel'], `credits[${i}].taux_annuel`, erreurs, { min: 0 });
@@ -587,6 +595,7 @@ export function importeJSON(texteJSON: string): ResultatImport {
       taux_annuel: taux,
       duree_mois: duree,
       mensualite,
+      premiere_mensualite: premiereMensualite,
       date_debut: dateDebut,
       statut,
       created_at: dateCreation(r['created_at']),

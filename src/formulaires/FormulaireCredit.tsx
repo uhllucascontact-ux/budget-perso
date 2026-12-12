@@ -6,7 +6,7 @@
  * Suppression §6.3 + toast « Annuler » (restauration à l'identique).
  */
 import { useEffect, useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '../components/Button';
 import { DateInput, MontantInput, TextInput, parseMontantSaisi } from '../components/Champs';
 import { BandeauErreur } from '../components/ErrorState';
@@ -20,7 +20,12 @@ import { aujourdhui } from '../engine/dates';
 import { formatMontant } from '../format';
 import type { NouveauCredit } from '../db/repositories';
 import type { Credit, DateISO } from '../types';
-import { aDesErreurs, valideSaisie, type ErreursSaisie } from './validation';
+import {
+  aDesErreurs,
+  avertissementPremiereMensualite,
+  valideSaisie,
+  type ErreursSaisie,
+} from './validation';
 
 export interface FormulaireCreditProps {
   ouvert: boolean;
@@ -38,6 +43,7 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
   const [dureeTexte, setDureeTexte] = useState('12');
   const [mensualite, setMensualite] = useState<number | null>(null);
   const [mensualiteModifiee, setMensualiteModifiee] = useState(false);
+  const [premiereMensualite, setPremiereMensualite] = useState<number | null>(null);
   const [dateDebut, setDateDebut] = useState<DateISO | ''>(aujourdhui());
 
   const [erreurs, setErreurs] = useState<ErreursSaisie>({});
@@ -47,6 +53,7 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
 
   const tauxAnnuel = (parseMontantSaisi(tauxTexte) ?? 0) / 100;
   const dureeMois = Math.trunc(Number(dureeTexte.replace(',', '.')) || 0);
+  const avertissement = avertissementPremiereMensualite(dureeMois, premiereMensualite);
 
   useEffect(() => {
     if (!ouvert) return;
@@ -56,6 +63,7 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
     setDureeTexte(String(edition?.duree_mois ?? 12));
     setMensualite(edition?.mensualite ?? null);
     setMensualiteModifiee(edition !== null);
+    setPremiereMensualite(edition?.premiere_mensualite ?? null);
     setDateDebut(edition?.date_debut ?? aujourdhui());
     setErreurs({});
     setErreurGlobale(null);
@@ -91,6 +99,11 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
     if (mensualite === null || mensualite <= 0) {
       e.mensualite = 'Indiquez une mensualité supérieure à 0.';
     }
+    // Règle validée : un montant ≤ 0 est refusé ; renseigné avec durée 1, il est
+    // simplement ignoré par le moteur (avertissement non bloquant affiché plus bas).
+    if (premiereMensualite !== null && premiereMensualite <= 0) {
+      e.premiereMensualite = 'Indiquez un montant supérieur à 0, ou laissez vide.';
+    }
     setErreurs(e);
     if (aDesErreurs(e) || capital === null || mensualite === null || dateDebut === '') return;
 
@@ -100,6 +113,7 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
       taux_annuel: tauxAnnuel,
       duree_mois: dureeMois,
       mensualite,
+      premiere_mensualite: premiereMensualite,
       date_debut: dateDebut,
       statut: edition?.statut ?? 'en_cours',
     };
@@ -242,6 +256,24 @@ export function FormulaireCredit({ ouvert, edition, onFermer }: FormulaireCredit
                 : 'Calculée d’après la formule §5.1 — modifiable avec votre mensualité bancaire.'
             }
           />
+
+          <MontantInput
+            label="Montant de la 1re mensualité (si différent)"
+            valeur={premiereMensualite}
+            onValeur={setPremiereMensualite}
+            erreur={erreurs.premiereMensualite}
+            aide="Laissez vide si la 1re mensualité est identique aux autres ; sinon indiquez le montant réel du 1er prélèvement (frais de dossier, mensualité partielle…)."
+          />
+
+          {avertissement !== null && (
+            <p
+              role="status"
+              className="flex items-start gap-1.5 text-sm text-[var(--ton-avertissement)]"
+            >
+              <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {avertissement}
+            </p>
+          )}
 
           <DateInput
             label="Date de début (jour de prélèvement)"

@@ -59,7 +59,7 @@ function jeu(): DonneesComplete {
   d.credits = [
     {
       id: 'cr', libelle: 'Prêt', capital_initial: 10000, taux_annuel: 0,
-      duree_mois: 10, mensualite: 1000, date_debut: '2026-01-15', statut: 'en_cours', created_at: '',
+      duree_mois: 10, mensualite: 1000, premiere_mensualite: null, date_debut: '2026-01-15', statut: 'en_cours', created_at: '',
     },
   ];
   d.echeances_credits = [

@@ -27,7 +27,7 @@ import type {
 } from '../types';
 
 export const NOM_BASE = 'budgetperso';
-export const VERSION_SCHEMA_BASE = 3;
+export const VERSION_SCHEMA_BASE = 4;
 
 export interface BudgetDB extends DBSchema {
   comptes: {
@@ -185,6 +185,19 @@ export function ouvreBase(): Promise<IDBPDatabase<BudgetDB>> {
         if (ancienneVersion < 3) {
           const suppressions = db.createObjectStore('suppressions', { keyPath: 'id' });
           suppressions.createIndex('par-date', 'date_suppression');
+        }
+
+        // v4 — champ `premiere_mensualite` (montant réel de la 1re mensualité)
+        // ajouté aux crédits : normalisation des enregistrements existants
+        // (rétrolecture garantie, comme le champ `note` des revenus en v2).
+        if (ancienneVersion < 4) {
+          const credits = transaction?.objectStore('credits');
+          if (credits !== undefined) {
+            const lignes = await credits.getAll();
+            for (const c of lignes) {
+              await credits.put({ ...c, premiere_mensualite: c.premiere_mensualite ?? null });
+            }
+          }
         }
       },
       blocked() {

@@ -64,3 +64,12 @@
 - **Ordre de production** : modèle financier (game-designer) ∥ charte UI/UX (ui-ux-designer), puis
   implémentation (senior-developer). Écriture de `specs/` et `design/` par les spécialistes ; le
   code n'est écrit qu'après validation des specs par l'Orchestrator.
+- **2026-12-12 — Vérifications post-modification : périmètre logique uniquement, pas de tests UI.**
+  Arbitrage utilisateur après audit : les vérifications obligatoires sont les tests unitaires
+  ciblés sur la modification (vraies fonctions de production), la suite complète de non-régression,
+  le typecheck et le build. Aucun harnais de test d'interface (jsdom/testing-library/Playwright) ni
+  script de fumette versionné ne sera ajouté pour l'instant ; la vérification de l'écran repose sur
+  la recette manuelle de l'utilisateur après publication. Motif assumé : légèreté du projet et coût
+  de maintenance jugé supérieur au bénéfice. Conséquence connue : un bug purement visuel (câblage
+  d'un bouton, affichage) peut passer tous les checks — c'est le cas du bug « Salaire invisible »
+  (198 tests verts pendant l'existence du bug). À réexaminer si les bugs d'interface se multiplient.

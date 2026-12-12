@@ -68,6 +68,7 @@ describe('syntheseCredit', () => {
     taux_annuel: 0,
     duree_mois: 48,
     mensualite: 250,
+    premiere_mensualite: null,
     date_debut: '2026-01-15',
     statut: 'en_cours',
     created_at: '',

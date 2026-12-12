@@ -123,6 +123,12 @@ export interface Credit {
   taux_annuel: number;
   duree_mois: number;
   mensualite: number;
+  /**
+   * Montant réel de la 1re mensualité (frais de dossier, mensualité partielle…),
+   * s'il diffère de `mensualite` ; null = mensualité normale. Ignoré quand
+   * `duree_mois` = 1 (l'unique échéance solde le CRD).
+   */
+  premiere_mensualite: number | null;
   date_debut: DateISO;
   statut: 'en_cours' | 'termine';
   created_at: string;

@@ -140,6 +140,7 @@ describe('prévisions — §4.1/§7.3 : crédits projetés jusqu’à la n-ième
     taux_annuel: 0,
     duree_mois: 2,
     mensualite: 1200,
+    premiere_mensualite: null,
     date_debut: '2026-04-15',
     statut: 'en_cours',
     created_at: '',

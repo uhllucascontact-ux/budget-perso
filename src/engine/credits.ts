@@ -40,23 +40,34 @@ export interface LigneAmortissement {
 /**
  * §5.2 — récurrence d'amortissement sur `dureeMois` mensualités, avec la
  * mensualité réellement stockée (l'utilisateur peut la remplacer).
+ * `premiereMensualite` : montant réel de la 1re mensualité s'il diffère
+ * (frais de dossier, mensualité partielle…) ; ignoré quand `dureeMois` = 1,
+ * où l'unique échéance est aussi la dernière et solde le CRD (règle prioritaire).
  */
 export function calculeAmortissement(
   capital: number,
   tauxAnnuel: number,
   dureeMois: number,
   mensualiteStockee?: number,
+  premiereMensualite?: number | null,
 ): LigneAmortissement[] {
   const i = tauxAnnuel / 12;
   const mensualite = mensualiteStockee ?? calculeMensualite(capital, tauxAnnuel, dureeMois);
+  const montantPremiere = dureeMois > 1 ? premiereMensualite ?? null : null;
   const lignes: LigneAmortissement[] = [];
   let crd = round2(capital);
 
   for (let k = 1; k <= dureeMois; k++) {
     const crdAvant = crd;
     const partInteret = round2(crdAvant * i);
-    // Dernière mensualité : le résidu d'arrondi est absorbé (§5.1).
-    const mensualiteK = k === dureeMois ? round2(crdAvant + partInteret) : round2(mensualite);
+    // Dernière mensualité : le résidu d'arrondi est absorbé (§5.1) — prioritaire,
+    // y compris quand k = 1 (durée 1 : `premiereMensualite` est ignorée).
+    const mensualiteK =
+      k === dureeMois
+        ? round2(crdAvant + partInteret)
+        : k === 1 && montantPremiere !== null
+          ? round2(montantPremiere)
+          : round2(mensualite);
     const partCapital = round2(mensualiteK - partInteret);
     const crdApres = k === dureeMois ? 0 : round2(crdAvant * (1 + i) - mensualiteK);
     lignes.push({
@@ -83,6 +94,7 @@ export function calculeCRD(credit: Credit, nbMensualitesPayees: number): number 
     credit.taux_annuel,
     credit.duree_mois,
     credit.mensualite,
+    credit.premiere_mensualite ?? null,
   );
   return lignes[n - 1].crd_apres;
 }
@@ -127,6 +139,7 @@ export function calculeMensualitesCredit(credit: Credit): EcheanceCredit[] {
     credit.taux_annuel,
     credit.duree_mois,
     credit.mensualite,
+    credit.premiere_mensualite ?? null,
   );
   return dates.map((date, idx) => ({
     id: '',
